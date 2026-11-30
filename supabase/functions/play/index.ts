@@ -1,9 +1,10 @@
 // Player endpoint. Every call carries the player's personal key (from the URL
 // fragment). Actions: state, lockin, replay, hall.
+// The host's key opens the same view as a spectator: no turn, and nothing a player couldn't see.
 // Never returns: unrevealed trap doors, WYR answers, unresolved rolls, or
 // other players' lock-in choices or held power-ups.
 import { serve, HttpError, clientIp } from '../_shared/http.ts';
-import { sql, hashKey, rateLimit } from '../_shared/db.ts';
+import { sql, hashKey, rateLimit, safeEqual } from '../_shared/db.ts';
 import { currentSeason, runResolution, toPlayer, type Season } from '../_shared/store.ts';
 import {
   DECISION_NAMES, DECISION_TEXT, POWERUP_NAMES, POWERUP_TEXT, dueDates, getEvent, lockInDate, msUntilReveal,
@@ -15,20 +16,29 @@ serve(async (body, req) => {
   if (key.length < 20) throw new HttpError(401, 'This link is not valid');
   const hash = await hashKey(key);
   const [me] = await sql`select * from players where key_hash = ${hash}`;
-  if (!me) {
-    await rateLimit(`badkey:${clientIp(req)}`, 10);
-    throw new HttpError(401, 'This link is not valid. Ask the host for a new one.');
+  let season: Season;
+  if (me) {
+    [season] = (await sql`select * from seasons where id = ${me.season_id}`) as unknown as Season[];
+  } else {
+    const [admin] = await sql`select key_hash from admin where id = 1`;
+    if (!admin || !safeEqual(hash, admin.key_hash)) {
+      await rateLimit(`badkey:${clientIp(req)}`, 10);
+      throw new HttpError(401, 'This link is not valid. Ask the host for a new one.');
+    }
+    const cur = await currentSeason();
+    if (!cur) throw new HttpError(404, 'There is no season to watch yet. Create one on the host page.');
+    season = cur;
   }
   await rateLimit(`play:${hash}`, 40);
-  const [season] = await sql`select * from seasons where id = ${me.season_id}`;
 
   switch (body.action) {
     case 'state':
-      return await state(season as Season, me.id);
+      return await state(season, me?.id ?? null);
     case 'lockin':
-      return await lockIn(season as Season, me.id, body);
+      if (!me) throw new HttpError(403, 'The host watches; only players lock in.');
+      return await lockIn(season, me.id, body);
     case 'replay':
-      return await replay(season as Season, String(body.date ?? ''));
+      return await replay(season, String(body.date ?? ''));
     case 'hall':
       return { hall: await sql`select season_name, award, player_nickname, detail from hall_of_fame where published order by id` };
     default:
@@ -42,7 +52,7 @@ async function outstanding(season: Season, now: Date): Promise<string[]> {
   return dueDates(season.start_date, new Set(rows.map((r) => r.game_date as string)), now);
 }
 
-async function state(seasonIn: Season, myId: string) {
+async function state(seasonIn: Season, myId: string | null) {
   const now = new Date();
   // If 4pm has passed and the cron job hasn't run yet, resolve now. Idempotent.
   if ((await outstanding(seasonIn, now)).length) await runResolution(now);
@@ -55,8 +65,8 @@ async function state(seasonIn: Season, myId: string) {
   const locked = await sql`select player_id, play_powerup, decision_choice from lock_ins where season_id = ${season.id} and game_date = ${date}`;
   const resolved = await sql`select game_date from resolutions where season_id = ${season.id} and status = 'resolved' order by game_date`;
   const mine = locked.find((l) => l.player_id === myId);
-  const meRow = players.find((p) => p.id === myId)!;
-  const me = toPlayer(meRow);
+  const meRow = players.find((p) => p.id === myId);
+  const me = meRow ? toPlayer(meRow) : null;
   const event = getEvent(ev?.event_key ?? 'quiet');
 
   return {
@@ -86,7 +96,8 @@ async function state(seasonIn: Season, myId: string) {
       !s.revealed
         ? { idx: s.idx, type: 'normal' }
         : { idx: s.idx, type: s.type, payload: s.type === 'trap' || s.type === 'boost' ? s.payload : undefined }),
-    me: {
+    spectator: !me,
+    me: me && {
       id: me.id,
       heldPowerup: me.heldPowerup && { key: me.heldPowerup, name: POWERUP_NAMES[me.heldPowerup], text: POWERUP_TEXT[me.heldPowerup] },
       pendingDecision: me.pendingDecision && {

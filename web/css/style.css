@@ -340,3 +340,5 @@ body, .btn.choice, .cardbody, .infobody, .history, .stat, .note { font-synthesis
 .wdots i.on { background: var(--gold); }
 .wnav { justify-content: space-between; }
 .welcomeov .wbody .note { font-size: 12px; line-height: 1.6; color: #c8d4ff; }
+a.btn { text-decoration: none; display: inline-block; }
+.rollcall { margin: 6px 0 8px; }

@@ -542,7 +542,7 @@ async function load({ autoplay = false } = {}) {
     return;
   }
   render();
-  if (autoplay && !welcomed()) await openWelcome();
+  if (autoplay && !st.spectator && !welcomed()) await openWelcome();
   const latest = st.resolvedDates.at(-1);
   const fresh = autoplay && latest && !watched(latest) ? latest : null;
   await narrateRecent(fresh ?? (replay.running ? liveDate : null));
@@ -624,8 +624,8 @@ function render() {
   }
   if (holdBack) {
     const me = st.players.find((p) => p.isMe);
-    paintAvatar($('meAvatar'), me.avatarKey, 1, { scale: 4 });
-    $('meName').textContent = me.nickname;
+    if (me) paintAvatar($('meAvatar'), me.avatarKey, 1, { scale: 4 });
+    $('meName').textContent = me ? me.nickname : 'HOST VIEW';
     $('meWhere').textContent = 'New results are in...';
     $('meStats').innerHTML = '';
     $('turn').innerHTML = '<h2>Results are in</h2><p>Watch the replay, or press Skip to jump to the end.</p>';
@@ -670,6 +670,20 @@ function renderStandings(list) {
 const score = (p) => (p.inHell ? -1 : p.pos);
 
 function renderMe() {
+  if (st.spectator) {
+    const cv = $('meAvatar'); cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); cv.style.display = 'none';
+    $('meName').textContent = 'HOST VIEW';
+    $('meWhere').textContent = "You're watching. Only players lock in.";
+    const finished = st.players.filter((p) => p.finishedOn).length;
+    const inHell = st.players.filter((p) => p.inHell).map((p) => p.nickname);
+    const lead = [...st.players].filter((p) => !p.inHell).sort((a, b) => b.position - a.position)[0];
+    $('meStats').innerHTML = `
+      <div class="stat"><span>Days played</span><b>${st.resolvedDates.length}</b></div>
+      <div class="stat"><span>Out in front</span><b>${lead ? `${esc(lead.nickname)}, square ${lead.position}` : '-'}</b></div>
+      ${finished ? `<div class="stat"><span>On LSL</span><b>${finished}</b></div>` : ''}
+      ${inHell.length ? `<div class="stat"><span>Meeting Hell</span><b class="warn">${esc(inHell.join(', '))}</b></div>` : ''}`;
+    return;
+  }
   const me = st.players.find((p) => p.isMe);
   paintAvatar($('meAvatar'), me.avatarKey, 1, { scale: 4, devil: me.devilMarked, hell: me.inHell });
   $('meName').textContent = me.nickname;
@@ -707,7 +721,7 @@ function showTurnBox(show) {
 }
 
 function turnActionable() {
-  if (!st || watching || welcomeOpen || replay.running || holdBack) return false;
+  if (!st || st.spectator || watching || welcomeOpen || replay.running || holdBack) return false;
   const me = st.players.find((p) => p.isMe);
   return st.season.status === 'active' && !st.season.paused && !me.finishedOn && !st.me.lockIn;
 }
@@ -729,6 +743,15 @@ function renderTurn() {
   }
   if (st.season.status === 'setup') { el.innerHTML = '<h2>Not started</h2><p>The host hasn\'t started the season yet.</p>'; return; }
   if (st.season.paused) { el.innerHTML = '<h2>Paused</h2><p>The game is paused. See you when it\'s back.</p>'; return; }
+  if (st.spectator) {
+    const active = st.players.filter((p) => !p.finishedOn);
+    const done = active.filter((p) => p.lockedIn);
+    el.innerHTML = `${head}<h3>Locked in: ${done.length} of ${active.length}</h3>
+      <div class="rollcall">${active.map((p) => `<div class="stat"><span>${esc(p.nickname)}${p.hasDecision ? ' <span class="note">(decision)</span>' : ''}</span>
+        <b class="${p.lockedIn ? 'ok' : 'note'}">${p.lockedIn ? 'Locked in' : 'Not yet'}</b></div>`).join('')}</div>
+      <p class="note">Choices stay private until the 4pm replay, for you too.</p>`;
+    return;
+  }
   if (me.finishedOn) { el.innerHTML = `${head}<p class="ok">You're on Long Service Leave. Sit back and watch.</p>`; return; }
 
   if (m.lockIn) {

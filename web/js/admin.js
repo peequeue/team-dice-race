@@ -13,6 +13,8 @@ import { POWERUP_NAMES, DECISION_NAMES } from './replay.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const key = readKey();
+// Your host link also opens the game itself as a spectator.
+if (key) { const w = document.getElementById('watchGame'); w.href = `./#k=${key}`; w.classList.remove('hidden'); }
 const call = key ? adminApi(key) : null;
 let data = null;
 let board = null;

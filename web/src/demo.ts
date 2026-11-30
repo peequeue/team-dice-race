@@ -283,6 +283,14 @@ export function createDemoApi() {
     /** Demo only: the full board, hidden traps included. */
     peek() { return s.squares; },
   };
+  // #demo&watch previews the host's spectator view.
+  if (/watch/.test(location.hash)) {
+    const full = api.state;
+    api.state = async () => {
+      const r = await full();
+      return { ...r, spectator: true, me: null, players: r.players.map((p) => ({ ...p, isMe: false })) };
+    };
+  }
   return api;
 }
 
