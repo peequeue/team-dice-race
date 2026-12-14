@@ -380,6 +380,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .swaparrows { font-size: 26px; color: #ffcc33; }
 .swaprow.swapped .swaptile.left { transform: translateX(calc(100% + 54px)); }
 .swaprow.swapped .swaptile.right { transform: translateX(calc(-100% - 54px)); }
+.swaprow.swapped:has(.pxicon) .swaptile.left { transform: translateX(calc(100% + 92px)); }
+.swaprow.swapped:has(.pxicon) .swaptile.right { transform: translateX(calc(-100% - 92px)); }
 .swaprow.instant .swaptile { transition: none; }
 @media (prefers-reduced-motion: reduce) { .rollstage.t-hell, .rollstatus.t-danger, .boardwrap.tension-danger::after { animation: none; } .swaptile { transition: none; } }
 
@@ -456,3 +458,19 @@ a.btn { text-decoration: none; display: inline-block; }
 .btn.tile .tileicon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
 .puicon { margin-right: 8px; position: relative; top: -2px; }
 .pill .pillicon { margin: -8px 6px -8px -4px; }
+.pxobj { display: inline-block; flex: none; background-image: url(../img/board-48.png); background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.infobody .opt.withicon { display: flex; gap: 10px; align-items: flex-start; }
+.infobody .opt.withicon .pxicon { margin-top: 2px; }
+.staticon { margin: -8px 6px -8px 0; }
+.swaparrows .pxicon { display: block; }
+.track .hellzone { background: url(../img/items-32.png) -128px -128px no-repeat; image-rendering: pixelated; border: 0; width: 32px; height: 32px; left: -52px; top: 10px; font-size: 0; color: transparent; }
+.wart { display: block; width: 100%; image-rendering: pixelated; border: 2px solid #14101f; margin: 0 0 10px; }
+.wk { grid-template-columns: auto 130px 1fr; align-items: center; }
+.wk .wkart, .wk .wkicon, .wk .wkpair { grid-column: 1; }
+.wkpair { display: flex; flex-direction: column; }
+.wk .wkicon { margin: 0 8px; }
+@media (max-width: 560px) {
+  .wk { grid-template-columns: auto 1fr; }
+  .wk > b, .wk > span:not(.wkpair) { grid-column: 2; }
+  .wk .wkart, .wk .wkicon, .wk .wkpair { grid-row: span 2; }
+}

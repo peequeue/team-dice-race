@@ -62,3 +62,23 @@ export const OBJECTS = {
   powerup: [0, 48], decision: [48, 48], survey: [96, 48], trap: [144, 48], boost: [192, 48],
   consult: [240, 48], agreed: [288, 48], plant: [336, 48],
 };
+
+/** An inline board object (48px cell of the board sheet) for HTML, at `size` px. */
+export function objectHtml(key, size = 48, cls = '') {
+  const p = OBJECTS[key];
+  if (!p) return '';
+  const k = size / 48;
+  return `<i class="pxobj ${cls}" aria-hidden="true" style="width:${size}px;height:${size}px;background-position:${-p[0] * k}px ${-p[1] * k}px;background-size:${480 * k}px ${96 * k}px"></i>`;
+}
+
+/** Draws a 48x48 crop of a loaded sheet into a canvas, scaled up crisply to `size`. Returns false if the art isn't loaded. */
+export function paintCrop(canvas, sheet, sx, sy, size = 96, w = 48, h = 48) {
+  const img = ART[sheet];
+  if (!img) return false;
+  canvas.width = size; canvas.height = size;
+  const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, size, size);
+  g.drawImage(img, sx, sy, w, h, 0, 0, size, size);
+  return true;
+}

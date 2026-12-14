@@ -2,6 +2,7 @@
 // and again any time from the "How to play" button.
 import { paintAvatar } from './sprites.js';
 import { POWERUP_NAMES } from './replay.js';
+import { iconHtml, objectHtml } from './art.js';
 
 // Edit these two lines to change the team intro and when the season wraps up.
 export const TEAM_LINE = "Welcome to the Data and Integration team! We're still working on the name, don't worry.";
@@ -31,23 +32,24 @@ function pages(st, blurbs) {
     },
     {
       kicker: 'The goal', title: 'Long Service Leave',
-      body: `<p>Get from your first day to Long Service Leave, ${size} squares away. First one there wins.</p>
+      body: `<img class="wart" src="img/finish.png" alt="">
+        <p>Get from your first day at reception to Long Service Leave at the beach, ${size} squares away. First one there wins.</p>
         <p>On the way you'll work through Onboarding, Open Plan, Meeting Rooms, Dedicated Desk and the Dedicated Car Space.</p>
         <p class="note">We play weekdays until ${esc(SEASON_END)}.</p>`,
     },
     {
       kicker: 'Know your squares', title: "What's on the board",
       body: `<div class="wkey">
-        <div class="wk k-pu"><b>Power-up</b><span>Finish your roll here to pick one up.</span></div>
-        <div class="wk k-dec"><b>Decision</b><span>Choose a gamble at your next lock-in, or play it safe.</span></div>
-        <div class="wk k-sv"><b>Engagement survey</b><span>A coin toss: forward 5 or back 5.</span></div>
-        <div class="wk k-hid"><b>Hidden squares</b><span>Trap doors send you back, good surprises push you on. Nobody knows where they are until someone lands on one.</span></div>
+        <div class="wk k-pu">${objectHtml('powerup', 48, 'wkart')}<b>Power-up</b><span>Finish your roll here to pick one up.</span></div>
+        <div class="wk k-dec">${objectHtml('decision', 48, 'wkart')}<b>Decision</b><span>Choose a gamble at your next lock-in, or play it safe.</span></div>
+        <div class="wk k-sv">${objectHtml('survey', 48, 'wkart')}<b>Engagement survey</b><span>A coin toss: forward 5 or back 5.</span></div>
+        <div class="wk k-hid"><span class="wkpair">${objectHtml('trap', 48, 'wkart')}${objectHtml('boost', 48, 'wkart')}</span><b>Hidden squares</b><span>Trap doors send you back, good surprises push you on. Nobody knows where they are until someone lands on one.</span></div>
       </div>`,
     },
     {
       kicker: 'Handle with care', title: 'Power-ups and Meeting Hell',
-      body: `<div class="wkey">${pus.map((k) => `<div class="wk k-pu"><b>${esc(POWERUP_NAMES[k])}</b><span>${esc(blurbs[k])}</span></div>`).join('')}</div>
-        <p class="note">A 6 earns another roll, but three 6s in a row and you're far too keen: you get dragged into <b class="hell">Meeting Hell</b>. Only a 6 gets you out.</p>`,
+      body: `<div class="wkey">${pus.map((k) => `<div class="wk k-pu">${iconHtml(k, 32, 'wkicon')}<b>${esc(POWERUP_NAMES[k])}</b><span>${esc(blurbs[k])}</span></div>`).join('')}</div>
+        <p class="note">${iconHtml('hell', 32, 'puicon')}A 6 earns another roll, but three 6s in a row and you're far too keen: you get dragged into <b class="hell">Meeting Hell</b>. Only a 6 gets you out.</p>`,
     },
     {
       kicker: 'Onboarding complete', title: "You're all set",

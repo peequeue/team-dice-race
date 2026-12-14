@@ -8,7 +8,7 @@ import { pixelText } from './pixelfont.js';
 import { showWelcome } from './welcome.js';
 import { openBossFight, bossStatusHtml } from './bossfight.js';
 import { createDie } from './dice3d.js';
-import { ART, COIN_FRAMES, ICONS, drawItem, iconHtml } from './art.js';
+import { ART, COIN_FRAMES, ICONS, FLOORS, OBJECTS, drawItem, iconHtml, paintCrop } from './art.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -111,6 +111,7 @@ function showInfo(h) {
   let title = '';
   let body = '';
   let avatar = null;
+  let pic = null; // [sheet, x, y] of designed art to show when there's no avatar
   const here = (idx) => st.players.filter((p) => !p.inHell && !p.finishedOn && p.position === idx).map((p) => esc(p.nickname));
   const pool = ['double_dice', 'shield', 'lucky_roll', ...(st.season.swapEnabled ? ['swap'] : [])];
 
@@ -139,16 +140,18 @@ function showInfo(h) {
     kicker = `Square ${h.idx}, ${zone}`;
     const people = here(h.idx);
     const who = people.length ? `<p class="note">Here now: ${people.join(', ')}</p>` : '';
+    const obj = sq.type === 'trap' ? (sq.payload?.effect ? 'consult' : 'trap') : sq.type === 'boost' ? (sq.payload?.effect === 'cpi' ? 'agreed' : 'boost') : OBJECTS[sq.type] ? sq.type : null;
+    pic = obj ? ['board', ...OBJECTS[obj]] : ['board', ...FLOORS[board.zoneIndex(h.idx)][0]];
     if (sq.type === 'powerup') {
       title = 'Power-up square';
       body = `<p>Finish your roll here to pick up a power-up, chosen at random at 4pm. Each is equally likely:</p>`
-        + pool.map((k) => `<div class="opt"><b>${esc(POWERUP_NAMES[k])}</b><br>${esc(POWERUP_BLURB[k])}</div>`).join('')
+        + pool.map((k) => `<div class="opt withicon">${iconHtml(k, 32)}<div><b>${esc(POWERUP_NAMES[k])}</b><br>${esc(POWERUP_BLURB[k])}</div></div>`).join('')
         + `<p class="note">You can only hold one at a time. If your hands are already full, landing here does nothing.</p>` + who;
     } else if (sq.type === 'decision') {
       title = 'Decision square';
       body = `<p>Finish your roll here and two of these are offered at random, plus Pass. You choose at your next lock-in.</p>`
         + ['two_up', 'wyr', 'book_truck', 'consignment', 'devils_deal'].map((k) =>
-          `<div class="opt"><b>${esc(DECISION_NAMES[k])}${k === 'devils_deal' ? ' (rare, about 1 offer in 8)' : ''}</b><br>${esc(DECISION_TEXT[k])}</div>`).join('') + who;
+          `<div class="opt withicon">${iconHtml(k, 32)}<div><b>${esc(DECISION_NAMES[k])}${k === 'devils_deal' ? ' (rare, about 1 offer in 8)' : ''}</b><br>${esc(DECISION_TEXT[k])}</div></div>`).join('') + who;
     } else if (sq.type === 'trap') {
       const drop = sq.payload?.drop ?? 0;
       title = sq.payload?.text ?? 'Trap door';
@@ -178,6 +181,7 @@ function showInfo(h) {
   } else if (h.kind === 'hell') {
     kicker = 'Off the board';
     title = 'Meeting Hell';
+    pic = ['items', 128, 128, 96, 32, 32]; // the MEETING HELL sign
     const inHell = st.players.filter((p) => p.inHell).map((p) => esc(p.nickname));
     body = `<p>Roll three sixes in a row (two, if you've done a Devil's Deal) and you're far too keen. You get dragged into back-to-back meetings, and that whole turn's movement is cancelled.</p>
       <p>In Meeting Hell you roll once a day. Only a 6 gets you out, back to square 1. Power-ups can't be played here, but they stay safe in your pocket.</p>
@@ -185,16 +189,19 @@ function showInfo(h) {
   } else if (h.kind === 'start') {
     kicker = 'Square 0';
     title = 'First day';
+    pic = ['start', 214, 4];
     body = `<p>Everyone starts at reception with a lanyard and a laptop that isn't set up yet. ${size} squares to Long Service Leave.</p>${here(0).length ? `<p class="note">Still here: ${here(0).join(', ')}</p>` : ''}`;
   } else if (h.kind === 'export') {
     kicker = 'The finish';
     title = 'Long Service Leave';
+    pic = ['finish', 150, 4];
     const done = st.players.filter((p) => p.finishedOn).map((p) => esc(p.nickname));
     body = `<p>The ultimate goal. Get past square ${size} to finish, no exact roll needed. The first player here wins the season and goes on extended leave.</p>${done.length ? `<p class="note">On leave: ${done.join(', ')}</p>` : ''}`;
   }
 
   const av = $('infoAvatar');
-  av.classList.toggle('none', !avatar);
+  const showPic = !avatar && pic && paintCrop(av, ...pic);
+  av.classList.toggle('none', !avatar && !showPic);
   if (avatar) paintAvatar(av, avatar.avatarKey, 0, { scale: 6, devil: avatar.devilMarked, hell: avatar.inHell });
   $('infoKicker').textContent = kicker;
   $('infoTitle').textContent = title;
@@ -465,7 +472,7 @@ function runAnim(stage, anim, onDone) {
 
   if (anim.kind === 'swap') {
     const tile = (p, side) => `<div class="swaptile ${side}"><canvas width="32" height="32"></canvas><b>${esc(p.name)}</b><span>Square <em>${p.from}</em></span></div>`;
-    stage.innerHTML = `<div class="swaprow">${tile(anim.a, 'left')}<div class="swaparrows">&#8644;</div>${tile(anim.b, 'right')}</div>`;
+    stage.innerHTML = `<div class="swaprow">${tile(anim.a, 'left')}<div class="swaparrows">${ART.items ? iconHtml('swap', 64) : '&#8644;'}</div>${tile(anim.b, 'right')}</div>`;
     const tiles = stage.querySelectorAll('.swaptile');
     [anim.a, anim.b].forEach((p, i) => { try { paintAvatar(tiles[i].querySelector('canvas'), p.avatar, 0, { scale: 2 }); } catch { /* placeholder */ } });
     const finalise = () => {
@@ -803,7 +810,7 @@ function renderMe() {
   $('meStats').innerHTML = `
     <div class="stat"><span>Power-up</span><b>${m.heldPowerup ? esc(m.heldPowerup.name) : 'None'}</b></div>
     ${m.heldPowerup ? `<p class="note">${esc(m.heldPowerup.text)}</p>` : ''}
-    <div class="stat"><span>Streak</span><b>${m.streak} (bonus in ${toBonus})</b></div>
+    <div class="stat"><span>${iconHtml('streak', 32, 'staticon')}Streak</span><b>${m.streak} (bonus in ${toBonus})</b></div>
     ${m.curse ? `<div class="stat"><span>Curse</span><b class="warn">Your paper is sent back for rework, ${m.curse.daysLeft} day${m.curse.daysLeft === 1 ? '' : 's'}</b></div>` : ''}
     ${m.nextRoll === 'cpi' ? '<div class="stat"><span>Next roll</span><b>Exactly 4 (agreed in principle)</b></div>' : ''}
     ${m.nextRoll === 'glass_ceiling' ? '<div class="stat"><span>Next roll</span><b class="warn">No move (consulting with industry)</b></div>' : ''}
@@ -846,7 +853,7 @@ function renderTurn() {
   if (!turnActionable()) showTurnBox(false);
   if (st.season.status === 'finished') {
     const w = st.players.find((p) => p.id === st.winnerId);
-    el.innerHTML = `<h2>Season over</h2><p>${w ? `${esc(w.nickname)} made it to Long Service Leave first.` : 'The host has wrapped up the season.'}</p>`;
+    el.innerHTML = `<h2>${iconHtml('trophy', 32, 'puicon')}Season over</h2><p>${w ? `${esc(w.nickname)} made it to Long Service Leave first.` : 'The host has wrapped up the season.'}</p>`;
     return;
   }
   if (st.season.status === 'setup') { el.innerHTML = '<h2>Not started</h2><p>The host hasn\'t started the season yet.</p>'; return; }
