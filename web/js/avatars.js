@@ -163,7 +163,7 @@ export const CUSTOM_AVATARS = {
   },
 
   angus: {
-    label: 'Angus cow', colour: '#b8b0c8',
+    label: 'Angus bull', colour: '#b8b0c8',
     horns: [25, 29, 6],
     draw(px, shade, f) {
       const k = '#2c2a35', kl = '#4d495c', kd = '#1d1b24', hoof = '#5a4a3a';

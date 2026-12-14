@@ -13,6 +13,7 @@ export const PLACEHOLDERS = {
 };
 
 import { CUSTOM_AVATARS } from './avatars.js';
+import { HD, PALETTE, ALPHABET } from './avatars-hd.js';
 
 /** Every avatar the host can pick: the custom ones first, then the placeholder office workers. */
 export const AVATAR_KEYS = [...Object.keys(CUSTOM_AVATARS).filter((k) => !CUSTOM_AVATARS[k].hidden), ...Object.keys(PLACEHOLDERS)];
@@ -20,6 +21,101 @@ export const avatarColour = (k) => CUSTOM_AVATARS[k]?.colour ?? PLACEHOLDERS[k]?
 export const avatarLabel = (k) => CUSTOM_AVATARS[k]?.label ?? k.replace('placeholder_', 'Office worker ');
 
 export const SPRITE_SIZE = 32;
+export const HD_SIZE = 48;
+export const hasHd = (k) => !!HD[k];
+
+// ---------- 48x48 designed avatars ----------
+
+const hdCache = new Map();
+let palCache = null;
+const palRgb = () => (palCache ??= PALETTE.map(hex));
+
+/** The 48x48 art for one frame, with horns and the Meeting Hell glow when asked. */
+function hdFull(key, frame, opts) {
+  const id = `hd48:${key}:${frame}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
+  if (hdCache.has(id)) return hdCache.get(id);
+  const cv = document.createElement('canvas');
+  cv.width = HD_SIZE; cv.height = HD_SIZE;
+  const g = cv.getContext('2d');
+  const img = g.createImageData(HD_SIZE, HD_SIZE);
+  const src = HD[key][frame % 2];
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '.') continue;
+    const c = palRgb()[ALPHABET.indexOf(ch)];
+    img.data.set([c[0], c[1], c[2], 255], i * 4);
+  }
+  g.putImageData(img, 0, 0);
+  if (opts.devil) devilHorns(g, key, HD_SIZE);
+  if (opts.hell) hellGlow(g, HD_SIZE);
+  hdCache.set(id, cv);
+  return cv;
+}
+
+/** A 32x32 board token made from the 48x48 art: shrunk smoothly, then snapped back to the art's own colours. */
+function hdToken(key, frame, opts) {
+  const id = `hd32:${key}:${frame}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
+  if (hdCache.has(id)) return hdCache.get(id);
+  const full = hdFull(key, frame, {});
+  const cv = document.createElement('canvas');
+  cv.width = SPRITE_SIZE; cv.height = SPRITE_SIZE;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(full, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  const img = g.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3];
+    if (a < 120) { d[i + 3] = 0; continue; }
+    const r = (d[i] * 255) / a, gg = (d[i + 1] * 255) / a, b = (d[i + 2] * 255) / a;
+    let best = palRgb()[0], bd = Infinity;
+    for (const p of palRgb()) { const dd = (p[0] - r) ** 2 * 0.3 + (p[1] - gg) ** 2 * 0.59 + (p[2] - b) ** 2 * 0.11; if (dd < bd) { bd = dd; best = p; } }
+    d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
+  }
+  // keep a crisp dark edge where the shrink softened it
+  const S = SPRITE_SIZE, solid = (x, y) => x >= 0 && y >= 0 && x < S && y < S && d[(y * S + x) * 4 + 3] > 0;
+  const edge = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (!solid(x, y) && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) edge.push((y * S + x) * 4);
+  for (const i of edge) d.set([20, 16, 31, 255], i);
+  g.putImageData(img, 0, 0);
+  if (opts.devil) devilHorns(g, key, S);
+  if (opts.hell) hellGlow(g, S);
+  hdCache.set(id, cv);
+  return cv;
+}
+
+// Where the Devil's Deal horns go on each 48x48 design: base of the left and right horn, on the head.
+const HORNS = {
+  boot: [[9, 7], [19, 7]], bulldozer: [[9, 10], [17, 10]], sailboat: [[15, 7], [26, 7]], racecar: [[20, 20], [29, 20]],
+  heeler: [[26, 9], [35, 9]], platypus: [[24, 19], [33, 19]], angus: [[27, 12], [38, 12]], viking: [[17, 6], [29, 6]], boss: [[12, 5], [31, 5]],
+};
+// A small curved horn, base at (0,0), tip leaning outwards. Full size, and a smaller one for 32px tokens.
+const HORN_FULL = [[0, 0], [1, 0], [2, 0], [0, -1], [1, -1], [2, -1], [0, -2], [1, -2], [-1, -3], [0, -3], [-1, -4], [-2, -5]];
+const HORN_SMALL = [[0, 0], [1, 0], [0, -1], [1, -1], [0, -2], [-1, -3]];
+
+/** Red devil horns on the head. `S` is 48 (full) or 32 (token). */
+function devilHorns(g, key, S) {
+  const k = S / HD_SIZE;
+  const shape = S === HD_SIZE ? HORN_FULL : HORN_SMALL;
+  const w = Math.max(...shape.map(([x]) => x));
+  for (const [i, [bx, by]] of (HORNS[key] ?? [[S * 0.3, 6], [S * 0.6, 6]]).entries()) {
+    const ox = Math.round(bx * k), oy = Math.round(by * k), mirror = i === 1;
+    const pts = shape.map(([x, y]) => [ox + (mirror ? w - x : x), oy + y]);
+    g.fillStyle = '#14101f';
+    for (const [x, y] of pts) g.fillRect(x - 1, y - 1, 3, 3);
+    for (const [j, [x, y]] of pts.entries()) {
+      g.fillStyle = j < 3 ? '#9a1416' : y <= oy - 3 ? '#ff7a6a' : '#e8282a';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+function hellGlow(g, S) {
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(255, 70, 0, 0.32)';
+  g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = 'source-over';
+}
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb = ([r, g, b]) => `rgb(${r | 0},${g | 0},${b | 0})`;
@@ -30,6 +126,7 @@ const cache = new Map();
 
 /** Returns an offscreen 32x32 canvas for an avatar, frame 0 or 1. */
 export function spriteCanvas(avatarKey, frame = 0, opts = {}) {
+  if (HD[avatarKey]) return opts.full ? hdFull(avatarKey, frame, opts) : hdToken(avatarKey, frame, opts);
   const id = `${avatarKey}:${frame}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
   if (cache.has(id)) return cache.get(id);
   const cv = document.createElement('canvas');
@@ -117,7 +214,17 @@ function finish(g, px, cv, id, opts) {
  * so scale 2 is 32px (1:1), 4 is 64px and 6 is 96px.
  */
 export function paintAvatar(canvas, avatarKey, frame = 0, opts = {}) {
-  const size = 16 * (opts.scale ?? 2);
+  let size = 16 * (opts.scale ?? 2);
+  if (HD[avatarKey] && size >= HD_SIZE) {
+    // Designed art: draw the 48x48 frame at a whole-number multiple, so every pixel stays square.
+    size = HD_SIZE * Math.max(1, Math.round(size / HD_SIZE));
+    canvas.width = size; canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, size, size);
+    g.drawImage(hdFull(avatarKey, frame, opts), 0, 0, size, size);
+    return;
+  }
   canvas.width = size;
   canvas.height = size;
   const g = canvas.getContext('2d');
