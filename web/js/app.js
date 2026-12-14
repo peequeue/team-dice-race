@@ -7,6 +7,7 @@ import { isMuted, setMuted, sfx } from './sound.js';
 import { pixelText } from './pixelfont.js';
 import { showWelcome } from './welcome.js';
 import { openBossFight, bossStatusHtml } from './bossfight.js';
+import { createDie } from './dice3d.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -942,9 +943,28 @@ function renderRoll(s) {
     try { paintAvatar($('rollAvatar'), s.avatarKey, 0, { scale: 3, devil: s.devil, hell: s.hell }); } catch { /* placeholder */ }
     $('rollName').textContent = s.name;
   }
-  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  $('rollDice').innerHTML = s.dice.map((d) => `<div class="die big ${d.state ?? ''}${d.v === 6 && d.state !== 'tumble' ? ' six' : ''}">
-    ${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[d.v].includes(i) ? 'on' : ''}"></i>`).join('')}</div>`).join('');
+  // One canvas die per slot, kept between updates so a roll can play out smoothly.
+  const box = $('rollDice');
+  while (box.children.length > s.dice.length) box.lastElementChild.remove();
+  while (box.children.length < s.dice.length) {
+    const w = document.createElement('div');
+    w.className = 'die3d';
+    const cv = document.createElement('canvas');
+    w.appendChild(cv);
+    box.appendChild(w);
+    w.die = createDie(cv);
+  }
+  s.dice.forEach((d, i) => {
+    const w = box.children[i];
+    const six = d.v === 6 && d.state !== 'roll';
+    w.className = `die3d${six ? ' six' : ''}${d.state === 'bad' ? ' bad' : ''}${d.state === 'rewind' ? ' rewind' : ''}${d.state === 'roll' ? ' rolling' : ''}`;
+    if (d.state === 'roll') {
+      if (w.rid !== d.rid) { w.rid = d.rid; w.die.roll(d.v, d.ms, { tense: !!d.tense, glow: d.v === 6 ? 'six' : null }); }
+    } else {
+      w.die.finish(); // lands at once if the roll is still going (skip, or a late update)
+      if (w.die.value !== d.v || !w.rid) { w.die.set(d.v, { glow: six ? 'six' : null }); w.rid = w.rid ?? -1; }
+    }
+  });
   const st = $('rollStatus');
   st.textContent = s.status ?? '';
   st.className = `rollstatus t-${s.tone ?? 'normal'}`;

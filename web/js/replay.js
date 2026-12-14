@@ -147,20 +147,17 @@ export class Replay {
 
   // ---------- the dice stage: one die at a time, with the tension building on sixes ----------
 
-  /** Tumbles a new die after `landed`, then leaves it on `final`. Slows down and thumps when `tense`. */
+  /** Rolls a new die after `landed` and leaves it on `final`. Slows down, teeters and thumps when `tense`. */
   async tumble(show, landed, final, ms, status, tone, tense) {
     if (this.skipping) return;
-    const face = () => 1 + Math.floor(Math.random() * 6);
-    let gap = 55, t = 0, beat = 0;
+    this.rid = (this.rid ?? 0) + 1;
+    show([...landed, { v: final, state: 'roll', rid: this.rid, ms, tense }], status, tone);
     sfx('dice');
+    let t = 0, beat = 0;
     while (t < ms && !this.skipping) {
-      show([...landed, { v: face(), state: 'tumble' }], status, tone);
-      await this.sleep(gap);
-      t += gap; beat += gap;
-      if (tense) {
-        gap = Math.min(340, gap * 1.13);
-        if (beat >= 420) { sfx('beat'); beat = 0; }
-      } else if (beat >= 180) { sfx('dice'); beat = 0; }
+      await this.sleep(60);
+      t += 60; beat += 60;
+      if (tense && beat >= 430) { sfx('beat'); beat = 0; } else if (!tense && beat >= 200 && t < ms * 0.6) { sfx('dice'); beat = 0; }
     }
     show([...landed, { v: final, state: 'land' }], status, tone);
   }
@@ -172,12 +169,10 @@ export class Replay {
     const show = (dice, status, tone = 'normal') => this.ui.roll({ ...base, dice, status, tone });
     if (d.double) {
       const [a, b] = d.dice;
-      const face = () => 1 + Math.floor(Math.random() * 6);
+      this.rid = (this.rid ?? 0) + 2;
       sfx('dice');
-      for (let k = 0; k < 12 && !this.skipping; k++) {
-        show([{ v: face(), state: 'tumble' }, { v: face(), state: 'tumble' }], 'All FY KPIs Met! Two dice...', 'good');
-        await this.sleep(70);
-      }
+      show([{ v: a, state: 'roll', rid: this.rid - 1, ms: 1300 }, { v: b, state: 'roll', rid: this.rid, ms: 1500 }], 'All FY KPIs Met! Two dice...', 'good');
+      await this.sleep(1600);
       show([{ v: a }, { v: b }], `${a} + ${b} = ${a + b}`, 'good');
       await this.sleep(1000);
       return;
@@ -192,14 +187,14 @@ export class Replay {
         : sixes ? 'Roll again...' : 'Rolling...';
       const tone = threat ? 'danger' : sixes ? 'tense' : 'normal';
       if (i === 0 && d.lucky && d.luckyFrom) {
-        await this.tumble(show, landed, d.luckyFrom, 700, status, tone, false);
+        await this.tumble(show, landed, d.luckyFrom, 1100, status, tone, false);
         show([...landed, { v: d.luckyFrom, state: 'bad' }], `A ${d.luckyFrom}...`, 'bad');
         await this.sleep(700);
         show([...landed, { v: d.luckyFrom, state: 'rewind' }], 'Ctrl+Z! Undo that roll', 'good');
         sfx('coin');
         await this.sleep(900);
       }
-      await this.tumble(show, landed, v, threat ? 2600 : sixes ? 1400 : 650, status, tone, threat || sixes > 0);
+      await this.tumble(show, landed, v, threat ? 3200 : sixes ? 1700 : 1100, status, tone, threat);
       if (v === 6) {
         sixes += 1;
         landed.push({ v, state: 'six' });
@@ -226,7 +221,7 @@ export class Replay {
     if (this.skipping || !this.ui.roll) return;
     const base = { name: who, avatarKey: t?.avatarKey, devil: t?.devil, hell: true };
     const show = (dice, status, tone) => this.ui.roll({ ...base, dice, status, tone });
-    await this.tumble(show, [], die, 1900, 'In Meeting Hell. Needs a 6 to escape...', 'danger', true);
+    await this.tumble(show, [], die, 2800, 'In Meeting Hell. Needs a 6 to escape...', 'danger', true);
     if (die === 6) { sfx('win'); show([{ v: 6, state: 'six' }], 'A 6! ESCAPED!', 'good'); await this.sleep(1200); }
     else { show([{ v: die, state: 'bad' }], 'Not a 6. Another meeting...', 'bad'); await this.sleep(1000); }
   }

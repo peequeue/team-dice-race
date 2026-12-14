@@ -386,7 +386,7 @@ a.btn { text-decoration: none; display: inline-block; }
 /* Boss Fight */
 .bossbox { width: min(520px, 94vw); }
 .bossbody { font-size: 14px; line-height: 1.6; }
-.bossbody .gold, .bossside .gold { color: #ffcc33; }
+.bossbody b.gold, .bossside b.gold { color: #ffcc33; }
 .bossbtns { justify-content: space-between; margin-top: 10px; }
 .bosscount { font: 64px 'PressStart', monospace; color: #ffcc33; text-align: center; padding: 40px 0; text-shadow: 4px 4px 0 #000; }
 .bosshud { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 6px; }
@@ -421,3 +421,18 @@ a.btn { text-decoration: none; display: inline-block; }
 .bossfight .avgline b { color: #fff; }
 .bossfight.ko .bossrow canvas { transform: rotate(90deg); opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) { .bossbanner { animation: none; } }
+/* 3D dice in the dice stage */
+.die3d { width: 92px; height: 92px; position: relative; }
+.die3d canvas { width: 92px; height: 92px; image-rendering: pixelated; display: block; }
+.die3d.six::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; box-shadow: 0 0 18px 6px rgba(232, 40, 42, 0.55); pointer-events: none; }
+.die3d.bad { opacity: 0.55; filter: grayscale(0.6); }
+.die3d.rewind canvas { animation: rewind 0.9s steps(10) forwards; }
+.rolldice { min-height: 92px; gap: 4px; }
+.rollstage { padding: 10px 18px 12px; }
+.rollstage canvas#rollAvatar { width: 64px; height: 64px; }
+@media (max-width: 560px) {
+  .die3d, .die3d canvas { width: 64px; height: 64px; }
+  .rolldice { min-height: 64px; }
+  .rollstage { min-width: 0; width: calc(100% - 24px); padding: 8px 10px; gap: 8px; }
+  .rollstage canvas#rollAvatar { width: 44px; height: 44px; }
+}
