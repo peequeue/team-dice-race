@@ -25,13 +25,22 @@ let waitingForReveal = false;
 let holdBack = false; // hide new results until the replay has shown them
 
 const board = new Board($('board'));
+const stage = { pid: null, dice: [] }; // the last roll shown in the replay box, and whose it was
 const replay = new Replay(board, {
+  // Captions go into the same box as the dice, so whose turn it is, the roll and what happened read as one.
   caption: (text) => {
-    const c = $('caption');
-    if (text) { c.textContent = text; c.classList.add('show'); } else c.classList.remove('show');
+    if (!text) { renderRoll(null); return; }
+    const pid = replay.current;
+    const t = pid ? replay.view?.get(pid) : null;
+    const p = pid ? st.players.find((x) => x.id === pid) : null;
+    const dice = pid && stage.pid === pid ? stage.dice.map((d) => ({ ...d, state: d.state === 'roll' ? 'land' : d.state })) : [];
+    renderRoll({ name: p?.nickname ?? '', avatarKey: t?.avatarKey ?? null, devil: t?.devil, hell: t?.inHell, dice, status: text, tone: 'normal' });
   },
   dice: (values, opts = {}) => renderDice(values, opts),
-  roll: (s) => renderRoll(s),
+  roll: (s) => {
+    if (s) { stage.pid = replay.current; stage.dice = s.dice; renderRoll(s); return; }
+    $('rollStage').parentElement.classList.remove('tension-danger', 'tension-hell'); // keep the dice up for the result line
+  },
   line: (entry) => addLine(liveDate, entry),
   card: (c, done) => showCard(c, done),
   standings: (view) => renderStandings([...view.values()].map((t) => ({ ...playerById(t.id), pos: t.pos, inHell: t.inHell, devil: t.devil }))),
@@ -1112,7 +1121,7 @@ function renderRoll(s) {
   const key = `${s.name}|${s.devil}|${s.hell}`;
   if (rollFor !== key) {
     rollFor = key;
-    try { paintAvatar($('rollAvatar'), s.avatarKey, 0, { scale: 3, devil: s.devil, hell: s.hell }); } catch { /* placeholder */ }
+    if (s.avatarKey) { try { paintAvatar($('rollAvatar'), s.avatarKey, 0, { scale: 3, devil: s.devil, hell: s.hell }); } catch { /* placeholder */ } }
     $('rollName').textContent = s.name;
   }
   // One canvas die per slot, kept between updates so a roll can play out smoothly.
@@ -1140,7 +1149,7 @@ function renderRoll(s) {
   const st = $('rollStatus');
   st.textContent = s.status ?? '';
   st.className = `rollstatus t-${s.tone ?? 'normal'}`;
-  el.className = `rollstage t-${s.tone ?? 'normal'}`;
+  el.className = `rollstage t-${s.tone ?? 'normal'}${s.avatarKey ? '' : ' noav'}`;
   wrap.classList.toggle('tension-danger', s.tone === 'danger');
   wrap.classList.toggle('tension-hell', s.tone === 'hell');
 }

@@ -279,7 +279,7 @@ export class Replay {
         if (t) t.focus = true;
         this.sync();
         this.ui.dice(null);
-        await this.say(`${who}'s turn${d.manual ? '' : ' (auto-roll)'}${d.inHell ? ', rolling from Meeting Hell' : ''}`, 900, { record: false });
+        await this.say(`${d.inHell ? 'Rolling from Meeting Hell' : 'Up next'}${d.manual ? '' : ' (auto-roll: they didn\'t lock in)'}`, 900, { record: false }); // the name is already in the box
         break;
       case 'decision':
         if (d.choice === 'pass') await this.say(d.auto ? `${who} didn't lock in, so the decision passes` : `${who} decides to play it safe and pass`);

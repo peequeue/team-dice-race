@@ -609,3 +609,22 @@ h1:has(.logo) { margin: 0 0 6px; }
 .finawards .opt { margin: 6px 0; padding-left: 8px; border-left: 4px solid #c8d4ff; }
 .finawards .opt.withicon { display: flex; gap: 10px; align-items: flex-start; }
 .finawards b { color: #ffe066; font-weight: normal; }
+
+/* Info pop-up stats at a readable size */
+.infobody .stat { font-size: 16px; }
+.infobody .stat b { font-size: 16px; }
+
+/* One replay box: whose turn, the dice and what's happening, all in the same framed card */
+.caption { display: none !important; }
+.rollstage { border: 16px solid transparent; border-image: url(../img/ui/card-blue.png) 16 fill / 16px stretch; background: none;
+  box-shadow: 6px 8px 0 rgba(0,0,0,.45); padding: 2px 8px; min-width: 320px; max-width: calc(100% - 24px); }
+.rollstage.t-danger, .rollstage.t-hell { border-image-source: url(../img/ui/card-red.png); border-color: transparent; }
+.rollstage.t-good { border-image-source: url(../img/ui/card-gold.png); }
+.rollstage .rollname { font-size: 12px; color: #ffe066; text-shadow: 2px 2px 0 #0b1340; }
+.rollstage .rollstatus { font-size: 16px; color: #ffffff; text-shadow: 2px 2px 0 #0b1340; }
+.rollstage .rollstatus.t-tense { color: #ffe066; }
+.rollstage .rollstatus.t-bad { color: #c8d4ff; }
+.rollstage.noav canvas#rollAvatar { display: none; }
+.rollstage .rolldice:empty { display: none; }
+@media (max-width: 560px) { .rollstage { min-width: 0; padding: 0 4px; } .rollstage .rollstatus { font-size: 14px; } }
+.rollstage { width: min(400px, calc(100% - 24px)); min-width: 0; }
