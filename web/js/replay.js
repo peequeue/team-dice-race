@@ -145,6 +145,92 @@ export class Replay {
     await this.sleep(500);
   }
 
+  // ---------- the dice stage: one die at a time, with the tension building on sixes ----------
+
+  /** Tumbles a new die after `landed`, then leaves it on `final`. Slows down and thumps when `tense`. */
+  async tumble(show, landed, final, ms, status, tone, tense) {
+    if (this.skipping) return;
+    const face = () => 1 + Math.floor(Math.random() * 6);
+    let gap = 55, t = 0, beat = 0;
+    sfx('dice');
+    while (t < ms && !this.skipping) {
+      show([...landed, { v: face(), state: 'tumble' }], status, tone);
+      await this.sleep(gap);
+      t += gap; beat += gap;
+      if (tense) {
+        gap = Math.min(340, gap * 1.13);
+        if (beat >= 420) { sfx('beat'); beat = 0; }
+      } else if (beat >= 180) { sfx('dice'); beat = 0; }
+    }
+    show([...landed, { v: final, state: 'land' }], status, tone);
+  }
+
+  /** The main roll: one die at a time; a 6 rolls again, and the third 6 (second, after a Devil's Deal) is Meeting Hell. */
+  async rollSequence(t, who, d) {
+    if (this.skipping || !this.ui.roll) return;
+    const base = { name: who, avatarKey: t?.avatarKey, devil: t?.devil };
+    const show = (dice, status, tone = 'normal') => this.ui.roll({ ...base, dice, status, tone });
+    if (d.double) {
+      const [a, b] = d.dice;
+      const face = () => 1 + Math.floor(Math.random() * 6);
+      sfx('dice');
+      for (let k = 0; k < 12 && !this.skipping; k++) {
+        show([{ v: face(), state: 'tumble' }, { v: face(), state: 'tumble' }], 'All FY KPIs Met! Two dice...', 'good');
+        await this.sleep(70);
+      }
+      show([{ v: a }, { v: b }], `${a} + ${b} = ${a + b}`, 'good');
+      await this.sleep(1000);
+      return;
+    }
+    const hellAt = t?.devil ? 2 : 3;
+    const landed = [];
+    let sixes = 0;
+    for (const [i, v] of d.dice.entries()) {
+      const threat = sixes === hellAt - 1;
+      const status = threat
+        ? (hellAt === 2 ? "One six already, and the Devil's watching. Another 6 means Meeting Hell..." : 'Two sixes... one more and it\'s Meeting Hell...')
+        : sixes ? 'Roll again...' : 'Rolling...';
+      const tone = threat ? 'danger' : sixes ? 'tense' : 'normal';
+      if (i === 0 && d.lucky && d.luckyFrom) {
+        await this.tumble(show, landed, d.luckyFrom, 700, status, tone, false);
+        show([...landed, { v: d.luckyFrom, state: 'bad' }], `A ${d.luckyFrom}...`, 'bad');
+        await this.sleep(700);
+        show([...landed, { v: d.luckyFrom, state: 'rewind' }], 'Ctrl+Z! Undo that roll', 'good');
+        sfx('coin');
+        await this.sleep(900);
+      }
+      await this.tumble(show, landed, v, threat ? 2600 : sixes ? 1400 : 650, status, tone, threat || sixes > 0);
+      if (v === 6) {
+        sixes += 1;
+        landed.push({ v, state: 'six' });
+        if (sixes >= hellAt) {
+          sfx('hell');
+          show(landed, 'MEETING HELL!', 'hell');
+          await this.sleep(1800);
+          return;
+        }
+        sfx('powerup');
+        show(landed, sixes === hellAt - 1 ? (hellAt === 2 ? 'SIX! Uh oh, the Devil\'s Deal...' : 'SIX! And another one...') : 'SIX! Roll again', 'tense');
+        await this.sleep(sixes === hellAt - 1 ? 1200 : 800);
+      } else {
+        landed.push({ v });
+        const sum = landed.reduce((s, x) => s + x.v, 0);
+        show(landed, threat ? `Phew! Safe. That's ${sum}` : sixes ? `That's ${sum}` : `Rolled a ${v}`, threat ? 'good' : 'normal');
+        await this.sleep(threat ? 1300 : sixes ? 900 : 550);
+      }
+    }
+  }
+
+  /** A Meeting Hell roll: needs exactly a 6. */
+  async rollHell(t, who, die) {
+    if (this.skipping || !this.ui.roll) return;
+    const base = { name: who, avatarKey: t?.avatarKey, devil: t?.devil, hell: true };
+    const show = (dice, status, tone) => this.ui.roll({ ...base, dice, status, tone });
+    await this.tumble(show, [], die, 1900, 'In Meeting Hell. Needs a 6 to escape...', 'danger', true);
+    if (die === 6) { sfx('win'); show([{ v: 6, state: 'six' }], 'A 6! ESCAPED!', 'good'); await this.sleep(1200); }
+    else { show([{ v: die, state: 'bad' }], 'Not a 6. Another meeting...', 'bad'); await this.sleep(1000); }
+  }
+
   async walk(t, from, to, passive) {
     const size = this.board.size;
     const target = Math.min(to, size + 1);
@@ -248,7 +334,7 @@ export class Replay {
           foot: `No dice means no sixes, so no chance of Meeting Hell. Wherever ${who} ends up still counts, trap doors and all.` });
         break;
       case 'dice': {
-        await this.rollDice(d.dice, {});
+        if (this.ui.roll) { await this.rollSequence(t, who, d); this.ui.roll(null); } else await this.rollDice(d.dice, {});
         if (d.lucky) await this.say(`Ctrl+Z: the ${d.luckyFrom} is undone and rolled again`);
         const sixes = d.dice.filter((x) => x === 6).length;
         if (d.total !== null) {
@@ -260,7 +346,7 @@ export class Replay {
           else if (sixes >= 2) msg = `Rolled ${list}. Two sixes in a row, each earning another roll (a third would have meant Meeting Hell). That's ${raw}`;
           else msg = `Rolled a ${raw}`;
           if (d.total !== raw) msg += `, and today's event makes it ${d.total}`;
-          await this.say(msg, sixes ? 2000 : 1200);
+          await this.say(msg, this.ui.roll ? 900 : sixes ? 2000 : 1200);
         }
         break;
       }
@@ -278,7 +364,7 @@ export class Replay {
         break;
       }
       case 'hell_roll':
-        await this.rollDice([d.die]);
+        if (this.ui.roll) { await this.rollHell(t, who, d.die); this.ui.roll(null); } else await this.rollDice([d.die]);
         if (d.escaped && t) { t.inHell = false; t.pos = 1; this.sync(); }
         if (d.escaped) {
           this.note('Rolled the 6 needed to escape Meeting Hell. Back on square 1');
@@ -410,7 +496,29 @@ export class Replay {
       case 'swap':
         if (d.targetId) {
           this.note(`Hot Desk Swap: trades desks with ${this.nick[d.targetId]}`);
+          const other = this.view.get(d.targetId);
+          if (!this.skipping && t && other) {
+            // Both tokens light up, then slide past each other to the other desk
+            sfx('powerup');
+            this.ui.caption(`DESK SWAP! ${who} and ${this.nick[d.targetId]} trade places`);
+            t.focus = true; other.focus = true; this.sync();
+            await this.sleep(700);
+            let a = d.from, b = d.to;
+            const dir = d.to > d.from ? 1 : -1;
+            t.walking = true; other.walking = true;
+            while (a !== d.to) {
+              a += dir; b -= dir;
+              t.pos = a; other.pos = b; this.sync();
+              sfx('slide');
+              await this.sleep(Math.max(35, 260 / Math.max(1, Math.abs(d.to - d.from))));
+            }
+            t.walking = false; other.walking = false; t.focus = false; other.focus = false; this.sync();
+            this.ui.caption(null);
+          }
           await this.card({ playerId: e.playerId, kicker: 'Hot Desk Swap', title: 'Desk swap!', tone: 'blue',
+            anim: { kind: 'swap', a: { name: who, avatar: this.avatar[e.playerId], from: d.from, to: d.to },
+              b: { name: this.nick[d.targetId], avatar: this.avatar[d.targetId], from: d.to, to: d.from } },
+            titleBefore: 'Hot desking...',
             body: `${who} played Hot Desk Swap and takes ${this.nick[d.targetId]}'s desk, just ahead. ${this.nick[d.targetId]} gets ${who}'s old one.`,
             foot: "Swapping doesn't trigger the square either of them ends up on." });
         } else await this.say(`${who} played Hot Desk Swap, but there's nobody ahead to swap with`, 1300);

@@ -27,6 +27,7 @@ const replay = new Replay(board, {
     if (text) { c.textContent = text; c.classList.add('show'); } else c.classList.remove('show');
   },
   dice: (values, opts = {}) => renderDice(values, opts),
+  roll: (s) => renderRoll(s),
   line: (entry) => addLine(liveDate, entry),
   card: (c, done) => showCard(c, done),
   standings: (view) => renderStandings([...view.values()].map((t) => ({ ...playerById(t.id), pos: t.pos, inHell: t.inHell, devil: t.devil }))),
@@ -378,6 +379,22 @@ function runAnim(stage, anim, onDone) {
     const finalise = () => { stamp.classList.add('down', 'instant'); };
     later(() => { stamp.classList.add('down'); sfxSafe(anim.approved ? 'powerup' : 'trap'); }, 900);
     later(() => land(finalise), 1500);
+    return { finish: () => land(finalise), cancel: stop };
+  }
+
+  if (anim.kind === 'swap') {
+    const tile = (p, side) => `<div class="swaptile ${side}"><canvas width="32" height="32"></canvas><b>${esc(p.name)}</b><span>Square <em>${p.from}</em></span></div>`;
+    stage.innerHTML = `<div class="swaprow">${tile(anim.a, 'left')}<div class="swaparrows">&#8644;</div>${tile(anim.b, 'right')}</div>`;
+    const tiles = stage.querySelectorAll('.swaptile');
+    [anim.a, anim.b].forEach((p, i) => { try { paintAvatar(tiles[i].querySelector('canvas'), p.avatar, 0, { scale: 2 }); } catch { /* placeholder */ } });
+    const finalise = () => {
+      stage.querySelector('.swaprow').classList.add('swapped', 'instant');
+      tiles[0].querySelector('em').textContent = anim.a.to;
+      tiles[1].querySelector('em').textContent = anim.b.to;
+    };
+    later(() => { stage.querySelector('.swaprow').classList.add('swapped'); sfxSafe('slide'); }, 500);
+    later(() => { tiles[0].querySelector('em').textContent = anim.a.to; tiles[1].querySelector('em').textContent = anim.b.to; sfxSafe('powerup'); }, 1300);
+    later(() => land(finalise), 1700);
     return { finish: () => land(finalise), cancel: stop };
   }
 
@@ -866,6 +883,30 @@ function renderDays() {
   const days = [...st.resolvedDates].reverse(); // newest first, newest selected
   sel.innerHTML = days.length ? days.map((d) => `<option value="${d}">${fmtDate(d)}</option>`).join('') : '<option value="">No days yet</option>';
   $('watch').disabled = !days.length;
+}
+
+/** The big dice stage over the board during the replay. s: {name, avatarKey, devil, hell, dice:[{v,state}], status, tone} or null. */
+let rollFor = null;
+function renderRoll(s) {
+  const el = $('rollStage');
+  const wrap = el.parentElement;
+  if (!s) { el.classList.add('hidden'); wrap.classList.remove('tension-danger', 'tension-hell'); rollFor = null; return; }
+  el.classList.remove('hidden');
+  const key = `${s.name}|${s.devil}|${s.hell}`;
+  if (rollFor !== key) {
+    rollFor = key;
+    try { paintAvatar($('rollAvatar'), s.avatarKey, 0, { scale: 3, devil: s.devil, hell: s.hell }); } catch { /* placeholder */ }
+    $('rollName').textContent = s.name;
+  }
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  $('rollDice').innerHTML = s.dice.map((d) => `<div class="die big ${d.state ?? ''}${d.v === 6 && d.state !== 'tumble' ? ' six' : ''}">
+    ${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[d.v].includes(i) ? 'on' : ''}"></i>`).join('')}</div>`).join('');
+  const st = $('rollStatus');
+  st.textContent = s.status ?? '';
+  st.className = `rollstatus t-${s.tone ?? 'normal'}`;
+  el.className = `rollstage t-${s.tone ?? 'normal'}`;
+  wrap.classList.toggle('tension-danger', s.tone === 'danger');
+  wrap.classList.toggle('tension-hell', s.tone === 'hell');
 }
 
 function renderDice(values, opts = {}) {

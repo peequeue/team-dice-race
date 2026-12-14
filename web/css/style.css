@@ -342,3 +342,43 @@ body, .btn.choice, .cardbody, .infobody, .history, .stat, .note { font-synthesis
 .welcomeov .wbody .note { font-size: 12px; line-height: 1.6; color: #c8d4ff; }
 a.btn { text-decoration: none; display: inline-block; }
 .rollcall { margin: 6px 0 8px; }
+
+/* Dice stage: one die at a time, building tension on sixes */
+.rollstage { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 6; display: flex; gap: 12px; align-items: center;
+  background: rgba(20, 16, 40, 0.92); border: 4px solid #4a3f86; box-shadow: 0 0 0 3px #000, 6px 6px 0 rgba(0,0,0,.5); padding: 10px 16px; min-width: 300px; }
+.rollstage.hidden { display: none; }
+.rollstage canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+.rollname { font: 10px 'PressStart', monospace; color: #ffcc33; margin-bottom: 6px; }
+.rolldice { display: flex; gap: 8px; min-height: 44px; align-items: center; }
+.die.big { width: 40px; height: 40px; padding: 4px; }
+.die.big i { width: 7px; height: 7px; }
+.die.big.land { animation: pop 0.18s steps(3); }
+.die.big.six { box-shadow: 0 0 0 3px #e84a4a; }
+.die.big.bad { opacity: 0.6; }
+.die.big.rewind { animation: rewind 0.9s steps(8) forwards; }
+@keyframes rewind { to { transform: rotate(-720deg) scale(0.2); opacity: 0; } }
+.rollstatus { margin-top: 6px; font-size: 14px; min-height: 18px; color: #d8d0f0; }
+.rollstatus.t-tense { color: #ffcc33; }
+.rollstatus.t-danger { color: #ff7a6a; animation: blink 0.6s steps(2) infinite; }
+.rollstatus.t-hell { color: #ff3b2b; font: 12px 'PressStart', monospace; }
+.rollstatus.t-good { color: #6be36b; }
+.rollstatus.t-bad { color: #a99fcf; }
+.rollstage.t-danger { border-color: #e84a4a; }
+.rollstage.t-hell { border-color: #ff3b2b; animation: shake 0.08s steps(2) 10; }
+@keyframes blink { 50% { opacity: 0.45; } }
+.boardwrap.tension-danger::after, .boardwrap.tension-hell::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  box-shadow: inset 0 0 60px 18px rgba(232, 40, 42, 0.55); animation: pulse 0.9s ease-in-out infinite alternate; }
+.boardwrap.tension-hell::after { box-shadow: inset 0 0 90px 30px rgba(255, 40, 20, 0.8); background: rgba(120, 0, 0, 0.18); }
+@keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
+/* Desk swap card */
+.swaprow { display: flex; align-items: center; justify-content: center; gap: 14px; position: relative; }
+.swaptile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; min-width: 96px; background: #0b1340; border: 3px solid #c8d4ff;
+  transition: transform 0.75s cubic-bezier(.5,-0.4,.5,1.4); font-size: 13px; color: #c8d4ff; }
+.swaptile b { color: #fff; font-weight: normal; }
+.swaptile em { font-style: normal; color: #ffcc33; }
+.swaptile canvas { width: 64px; height: 64px; image-rendering: pixelated; }
+.swaparrows { font-size: 26px; color: #ffcc33; }
+.swaprow.swapped .swaptile.left { transform: translateX(calc(100% + 54px)); }
+.swaprow.swapped .swaptile.right { transform: translateX(calc(-100% - 54px)); }
+.swaprow.instant .swaptile { transition: none; }
+@media (prefers-reduced-motion: reduce) { .rollstage.t-hell, .rollstatus.t-danger, .boardwrap.tension-danger::after { animation: none; } .swaptile { transition: none; } }
