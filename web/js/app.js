@@ -17,7 +17,7 @@ const demoMode = !key && (location.hash.includes('demo') || !functionsUrl());
 
 let api;
 let st = null;
-let sel = { decision: null, wyrPick: null, coinCall: null, play: false };
+let sel = { decision: null, wyrPick: null, coinCall: null, play: null };
 let deadline = null;
 let waitingForReveal = false;
 let holdBack = false; // hide new results until the replay has shown them
@@ -49,6 +49,40 @@ const POWERUP_BLURB = {
   swap: 'After you move, swap desks with whoever is just ahead of you.',
 };
 const row = (k, v) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`;
+// What each power-up does, in plain words, for the power-up card in the turn box.
+const POWERUP_HOW = {
+  double_dice: {
+    what: 'Roll two dice instead of one and add them together, so you usually move about twice as far.',
+    tip: "Sixes don't roll again with it, so there's no risk of Meeting Hell. Good to play any day.",
+  },
+  lucky_roll: {
+    what: "If your roll comes up a 1 or 2, it's undone and rolled again automatically.",
+    tip: "It's used up once you play it, even if you roll a 3 or more and don't need it.",
+  },
+  swap: {
+    what: 'After you move, you swap desks with whoever is just ahead of you.',
+    tip: 'Best when the next player ahead is well in front of you.',
+  },
+};
+
+/** The power-up card: what it does, why holding it costs you, and a clear play-or-save choice. */
+function powerupCard(m, { lockButtons }) {
+  const pu = m.heldPowerup;
+  const how = POWERUP_HOW[pu.key] ?? { what: POWERUP_BLURB[pu.key] ?? '', tip: '' };
+  const choose = lockButtons
+    ? `<div class="pubtns"><button class="btn roll gold" data-pu="play">ROLL + PLAY ${esc(pu.name.toUpperCase())}</button>
+        <button class="btn ghost" data-pu="save">ROLL, SAVE IT FOR LATER</button></div>
+        <p class="note" style="text-align:center">Either button locks in your turn.</p>`
+    : `<div class="row pubtns2"><button class="btn ${sel.play === true ? 'gold' : 'ghost'}" data-pu="play">PLAY IT TODAY</button>
+        <button class="btn ${sel.play === false ? 'gold' : 'ghost'}" data-pu="save">SAVE IT</button></div>`;
+  return `<div class="pucard">
+    <div class="kicker">Your power-up</div>
+    <div class="puname2">${esc(pu.name)}</div>
+    <p>${esc(how.what)}</p>
+    ${how.tip ? `<p class="note">${esc(how.tip)}</p>` : ''}
+    <p class="puwarn">While you hold it, landing on a power-up square gives you nothing.</p>
+    ${choose}</div>`;
+}
 
 function setupBoardClicks() {
   const cv = $('board');
@@ -850,9 +884,7 @@ function renderTurn() {
       html += `<button class="btn bossbanner" data-boss="1"><b>BOSS FIGHT TODAY</b><span>Take your 30-second go. Beat the Boss on average and everyone moves forward ${st.boss.bonus}.</span></button>`;
     }
     if (canPlay) {
-      html += `<button class="btn ghost puline${sel.play ? ' on' : ''}" id="playPu">
-        <span class="pubox">${sel.play ? 'X' : ''}</span>
-        <span><span class="puname">Play ${esc(m.heldPowerup.name)} today</span><br><span class="note">${esc(POWERUP_BLURB[m.heldPowerup.key] ?? '')}</span></span></button>`;
+      html += powerupCard(m, { lockButtons: !pd });
     } else if (m.heldPowerup?.key === 'shield') {
       html += '<p class="note">Your time in lieu works by itself on the next trap door.</p>';
     } else if (m.heldPowerup && me.inHell) {
@@ -864,7 +896,7 @@ function renderTurn() {
           const o = optionInfo(k);
           return `<button class="btn ghost tile" data-open="${k}"><span class="tname">${esc(o.name)}</span><span class="note">${esc(DECISION_TAGLINE[k] ?? '')}</span></button>`;
         }).join('')}</div>`;
-    } else {
+    } else if (!canPlay) {
       html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll">ROLL</button></div>
         <p class="note" style="text-align:center">Locks in your turn.</p>`;
     }
@@ -885,10 +917,14 @@ function renderTurn() {
         <button class="btn ${sel.wyrPick === 'a' ? 'gold' : 'ghost'}" data-wyr="a">${esc(pd.wyr.optionA)}</button>
         <button class="btn ${sel.wyrPick === 'b' ? 'gold' : 'ghost'}" data-wyr="b">${esc(pd.wyr.optionB)}</button></div>`;
     }
-    if (sel.play && canPlay) html += `<p class="note">You're also playing ${esc(m.heldPowerup.name)} today.</p>`;
+    if (canPlay) html += powerupCard(m, { lockButtons: false });
     const needPick = (turnView === 'wyr' && !sel.wyrPick) || (turnView === 'two_up' && !sel.coinCall);
-    html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll" ${needPick ? 'disabled' : ''}>LOCK IN</button></div>
-      <p class="note" style="text-align:center">${needPick ? (turnView === 'two_up' ? 'Call heads or tails first.' : 'Pick an answer first.') : `Locks in ${esc(o.name)} and your roll for today.`}</p>`;
+    const needPu = canPlay && sel.play === null;
+    const why = needPick ? (turnView === 'two_up' ? 'Call heads or tails first.' : 'Pick an answer first.')
+      : needPu ? `Choose whether to play ${esc(m.heldPowerup.name)} first.`
+        : `Locks in ${esc(o.name)}${canPlay && sel.play ? ` and ${esc(m.heldPowerup.name)}` : ''} and your roll for today.`;
+    html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll" ${needPick || needPu ? 'disabled' : ''}>LOCK IN</button></div>
+      <p class="note" style="text-align:center">${why}</p>`;
   }
 
   const body = $('turnBody');
@@ -901,24 +937,26 @@ function renderTurn() {
   body.querySelectorAll('[data-coin]').forEach((bt) => (bt.onclick = () => { sel.coinCall = bt.dataset.coin; renderTurn(); }));
   const back = $('turnBack');
   if (back) back.onclick = () => { turnView = 'main'; sel.decision = null; renderTurn(); };
-  const pu = $('playPu');
-  if (pu) pu.onclick = () => { sel.play = !sel.play; renderTurn(); };
+  body.querySelectorAll('[data-pu]').forEach((bt) => (bt.onclick = () => {
+    sel.play = bt.dataset.pu === 'play';
+    if (bt.closest('.pubtns')) lockIn(bt); else renderTurn();
+  }));
   const roll = $('roll');
   if (roll) roll.onclick = lockIn;
   showTurnBox(turnActionable() && turnLaterFor !== st.today.gameDate);
 }
 
-async function lockIn() {
-  const btn = $('roll');
-  btn.disabled = true;
+async function lockIn(btnIn) {
+  const btn = btnIn instanceof HTMLElement ? btnIn : $('roll');
+  if (btn) btn.disabled = true;
   try {
-    await api.lockin({ playPowerup: sel.play, decisionChoice: st.me.pendingDecision ? sel.decision : null, wyrPick: sel.wyrPick, coinCall: sel.coinCall });
-    sel = { decision: null, wyrPick: null, coinCall: null, play: false };
+    await api.lockin({ playPowerup: !!sel.play, decisionChoice: st.me.pendingDecision ? sel.decision : null, wyrPick: sel.wyrPick, coinCall: sel.coinCall });
+    sel = { decision: null, wyrPick: null, coinCall: null, play: null };
     turnView = 'main';
     await load();
   } catch (e) {
     toast(e.message);
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
     await load();
   }
 }
@@ -1051,7 +1089,7 @@ function setupDemo() {
   $('newDemo').onclick = async () => {
     replay.skip();
     api.reset('Rookie', $('demoSwap').checked);
-    sel = { decision: null, wyrPick: null, coinCall: null, play: false };
+    sel = { decision: null, wyrPick: null, coinCall: null, play: null };
     turnView = 'main';
     try { localStorage.removeItem(watchKey()); } catch { /* ignore */ }
     history.clear();
@@ -1067,7 +1105,7 @@ function setupDemo() {
     if (replay.running) return;
     try {
       const then = api.scenario($('labPick').value);
-      sel = { decision: null, wyrPick: null, coinCall: null, play: false };
+      sel = { decision: null, wyrPick: null, coinCall: null, play: null };
       turnView = 'main';
       $('labNote').textContent = `Ready (today's event reset to Business as Usual). ${then}`;
       await load();
