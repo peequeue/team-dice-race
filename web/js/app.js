@@ -269,6 +269,7 @@ function showCard(c, done) {
   const reveal = () => {
     cardAnimating = false;
     animFinish = null;
+    if (c.moodAfter && c.avatarKey) paintAvatar(av, c.avatarKey, 0, { scale: 6, mood: c.moodAfter });
     $('cardTitle').textContent = c.title ?? '';
     $('cardBody').style.visibility = '';
     $('cardFoot').style.visibility = '';
@@ -404,28 +405,25 @@ function runAnim(stage, anim, onDone) {
   }
 
   if (anim.kind === 'meter') {
-    stage.innerHTML = `<div class="meter"><div class="needle"></div></div>
-      <div class="meterlabels"><span>POOR</span><span>GREAT</span></div><div class="animlabel"></div>`;
+    stage.innerHTML = `<div class="meter art"><div class="needle"></div></div><div class="animlabel"></div>`;
     const needle = stage.querySelector('.needle');
     const end = anim.positive ? 82 : 18;
     const swings = [50, 85, 15, 75, 30, anim.positive ? 90 : 10, end];
     const finalise = () => {
       needle.style.transition = 'none';
-      needle.style.left = `${end}%`;
+      needle.style.setProperty('--p', end / 100);
       stage.querySelector('.animlabel').innerHTML = `<span class="${anim.positive ? 'good' : 'bad'}">${anim.positive ? 'GREAT RESULTS' : 'POOR RESULTS'}</span>`;
     };
     let at = 0;
     swings.forEach((pos, i) => {
       at += i === 0 ? 0 : 320 + i * 40;
-      later(() => { needle.style.left = `${pos}%`; if (i === swings.length - 1) later(() => land(finalise), 450); }, at);
+      later(() => { needle.style.setProperty('--p', pos / 100); if (i === swings.length - 1) later(() => land(finalise), 450); }, at);
     });
     return { finish: () => land(finalise), cancel: stop };
   }
 
   if (anim.kind === 'stamp') {
-    stage.innerHTML = `<div class="paper"><div class="ptitle">PROJECT SUBMISSION</div>
-      <i></i><i></i><i class="short"></i><i></i><i class="short"></i>
-      <div class="stamp ${anim.approved ? 'ok' : 'no'}">${anim.approved ? 'APPROVED' : 'SENT BACK'}</div></div>`;
+    stage.innerHTML = `<div class="paper art"><div class="stamp art ${anim.approved ? 'ok' : 'no'}">${anim.approved ? 'APPROVED' : 'REWORK'}</div></div>`;
     const stamp = stage.querySelector('.stamp');
     const finalise = () => { stamp.classList.add('down', 'instant'); };
     later(() => { stamp.classList.add('down'); sfxSafe(anim.approved ? 'powerup' : 'trap'); }, 900);

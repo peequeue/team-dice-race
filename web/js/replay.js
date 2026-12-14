@@ -496,7 +496,7 @@ export class Replay {
         this.note(d.won ? `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. K.O.! Everyone moves forward ${d.bonus}`
           : d.forfeit ? `Boss Fight: only ${d.participants} played, so the Boss wins. Tomorrow is a Budget Freeze`
             : `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. The Boss wins. Tomorrow is a Budget Freeze`);
-        await this.card({ avatarKey: 'boss', mood: d.won ? 'oops' : 'celebrate', kicker: 'Boss Fight', tone: d.won ? 'gold' : 'red',
+        await this.card({ avatarKey: 'boss', moodAfter: d.won ? 'oops' : 'celebrate', kicker: 'Boss Fight', tone: d.won ? 'gold' : 'red',
           titleBefore: 'Round one, fight!', title: d.won ? 'K.O.! The team wins' : d.forfeit ? 'Forfeit: the Boss wins' : 'The Boss survives',
           anim: { kind: 'boss', scores, boss: d.bossClicks, avg: d.teamAvg, won: d.won, forfeit: d.forfeit },
           body: d.won
