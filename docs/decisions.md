@@ -74,3 +74,9 @@ Where the brief left room, these are the calls made in the engine. Each one is e
 - Engagement survey odds stay 50/50. The text now reads as the score that came back: 80% engaged (forward 5) or 40% engaged (back 5).
 - Performance Review mechanic unchanged (leader only). The text now names the leader: "{leader} hasn't submitted their quarterly check-in!". If everyone is tied, it reads "Nobody has submitted their quarterly check-in!"
 - 1:1 time, right answer: a roulette spins through everyone ahead, slows and stops on who goes back 3.
+
+## Boss Fight (14 Dec)
+- Host sets a 30-second click score; team must beat it on average (equal is not enough). Average of those who play, at least 5 of 8.
+- Team wins: everyone moves forward 6, passively, so no square can trigger and nobody ends up worse off. No real-world prize.
+- Boss wins (or forfeit): next game day is a Budget Freeze.
+- Host's score hidden until the 4pm replay; the team sees its own running average.

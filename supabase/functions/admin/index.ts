@@ -3,7 +3,7 @@ import { serve, HttpError, clientIp } from '../_shared/http.ts';
 import { sql, hashKey, newKey, newSeed, rateLimit, safeEqual, type Sql } from '../_shared/db.ts';
 import { currentSeason, recordAwards, runResolution, type Season } from '../_shared/store.ts';
 import {
-  createRng, generateBoard, generateEventSequence, lockInDate, weekdaysBetween, addDays,
+  createRng, generateBoard, generateEventSequence, lockInDate, weekdaysBetween, addDays, isWeekday, msUntilReveal,
 } from '../_shared/engine/index.ts';
 
 serve(async (body, req) => {
@@ -29,6 +29,26 @@ serve(async (body, req) => {
   switch (body.action) {
     case 'overview':
       return await overview(season);
+
+    case 'boss_schedule': {
+      const s = needLive();
+      const date = String(body.date ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isWeekday(date)) throw new HttpError(400, 'Pick a weekday');
+      const today = lockInDate(new Date());
+      if (date < today || (date === today && msUntilReveal(new Date()) <= 0)) throw new HttpError(400, 'Pick today (before 4pm) or a later day');
+      const [done] = await sql`select status from boss_fights where season_id = ${s.id} and game_date = ${date}`;
+      if (done?.status === 'resolved') throw new HttpError(409, 'That day already had its Boss Fight');
+      await sql`
+        insert into boss_fights (season_id, game_date) values (${s.id}, ${date})
+        on conflict (season_id, game_date) do update set status = 'scheduled'`;
+      return { ok: true };
+    }
+
+    case 'boss_cancel': {
+      const s = needLive();
+      await sql`update boss_fights set status = 'cancelled' where season_id = ${s.id} and game_date = ${String(body.date ?? '')} and status = 'scheduled'`;
+      return { ok: true };
+    }
 
     case 'create_season':
       return await createSeason(body, live);
@@ -144,6 +164,10 @@ async function overview(season: Season | null) {
   const locks = await sql`select player_id from lock_ins where season_id = ${season.id} and game_date = ${date}`;
   const hall = await sql`select award, player_nickname, detail, published from hall_of_fame where season_id = ${season.id} order by id`;
   const days = await sql`select game_date, status from resolutions where season_id = ${season.id} order by game_date`;
+  const bossFights = await sql`
+    select f.game_date, f.status, f.boss_clicks, f.result,
+      (select count(*)::int from boss_attempts a where a.fight_id = f.id and a.clicks is not null) as played
+    from boss_fights f where f.season_id = ${season.id} order by f.game_date`;
   return {
     season,
     players: players.map(({ key_hash: _k, ...p }) => ({ ...p, lockedIn: locks.some((l) => l.player_id === p.id) })),
@@ -151,6 +175,7 @@ async function overview(season: Season | null) {
     wyr,
     hall,
     days,
+    bossFights,
     nextGameDate: date,
   };
 }

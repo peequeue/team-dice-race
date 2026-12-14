@@ -382,3 +382,42 @@ a.btn { text-decoration: none; display: inline-block; }
 .swaprow.swapped .swaptile.right { transform: translateX(calc(-100% - 54px)); }
 .swaprow.instant .swaptile { transition: none; }
 @media (prefers-reduced-motion: reduce) { .rollstage.t-hell, .rollstatus.t-danger, .boardwrap.tension-danger::after { animation: none; } .swaptile { transition: none; } }
+
+/* Boss Fight */
+.bossbox { width: min(520px, 94vw); }
+.bossbody { font-size: 14px; line-height: 1.6; }
+.bossbody .gold, .bossside .gold { color: #ffcc33; }
+.bossbtns { justify-content: space-between; margin-top: 10px; }
+.bosscount { font: 64px 'PressStart', monospace; color: #ffcc33; text-align: center; padding: 40px 0; text-shadow: 4px 4px 0 #000; }
+.bosshud { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 6px; }
+.bossclicks { font: 36px 'PressStart', monospace; color: #fff; text-shadow: 3px 3px 0 #000; }
+.bosstime { font: 16px 'PressStart', monospace; color: #ffcc33; }
+.bossbar { height: 10px; background: #0b1340; border: 3px solid #000; margin-bottom: 12px; }
+.bossbar i { display: block; height: 100%; width: 100%; background: #ffcc33; }
+.bosspad { display: block; width: 100%; height: 190px; font: 28px 'PressStart', monospace; color: #14101f; background: #ff6a3d;
+  border: 4px solid #000; box-shadow: inset -6px -6px 0 #b8401c, 6px 6px 0 rgba(0,0,0,.5); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.bosspad.hit { animation: padhit 0.08s steps(2); }
+.bosspad:disabled { background: #6a6280; box-shadow: none; cursor: default; }
+@keyframes padhit { 50% { transform: scale(0.97); background: #ffcc33; } }
+.bossbig { font: 48px 'PressStart', monospace; color: #ffcc33; text-align: center; margin: 14px 0 6px; text-shadow: 4px 4px 0 #000; }
+.bossbanner { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; margin: 8px 0; padding: 10px 12px;
+  background: #b8281e; border: 3px solid #000; box-shadow: inset 0 0 0 2px #ff6a5a; color: #fff; animation: pulse 1.2s ease-in-out infinite alternate; }
+.bossbanner b { font: 11px 'PressStart', monospace; color: #ffcc33; }
+.bossbanner span { font: 14px/1.4 'BodyPixel', monospace; text-transform: none; }
+.bossside { border-color: #e84a4a; }
+.bossside h2 { color: #ff7a6a; }
+.bossside .btn { margin-top: 6px; }
+.bossfight .bossrow { display: flex; align-items: center; gap: 10px; }
+.bossfight .bossrow canvas { width: 64px; height: 64px; image-rendering: pixelated; }
+.bossfight .bossrow.ouch canvas { animation: shake 0.08s steps(2) 3; }
+.bossfight .hp { flex: 1; height: 22px; background: #0b1340; border: 3px solid #000; position: relative; }
+.bossfight .hp i { display: block; height: 100%; width: 100%; background: linear-gradient(#ff5a4a, #c41e1e); transition: width 0.35s steps(6); }
+.bossfight .hp span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 9px 'PressStart', monospace; color: #fff; text-shadow: 2px 2px 0 #000; }
+.bossfight .hits { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; min-height: 52px; }
+.bossfight .hit { display: flex; flex-direction: column; align-items: center; background: #0b1340; border: 2px solid #c8d4ff; padding: 3px 5px; animation: pop 0.2s steps(3); }
+.bossfight .hit canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.bossfight .hit span { font: 9px 'PressStart', monospace; color: #ffcc33; }
+.bossfight .avgline { font-size: 14px; color: #c8d4ff; }
+.bossfight .avgline b { color: #fff; }
+.bossfight.ko .bossrow canvas { transform: rotate(90deg); opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .bossbanner { animation: none; } }

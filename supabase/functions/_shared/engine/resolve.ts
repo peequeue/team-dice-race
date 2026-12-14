@@ -67,6 +67,21 @@ export function resolveDay(input: DayInput, rng: Rng): DayResult {
     }
   };
 
+  // Boss Fight: the team's average against the host's score. A win moves everyone forward passively,
+  // so the square they land on never triggers (no trap door can leave anyone worse off).
+  if (input.boss) {
+    const b = input.boss;
+    const scores = b.scores.filter((s) => byId.has(s.playerId));
+    const teamAvg = scores.length ? scores.reduce((sum, s) => sum + s.clicks, 0) / scores.length : 0;
+    const forfeit = scores.length < b.minPlayers;
+    const won = !forfeit && teamAvg > b.bossClicks;
+    emit(null, 'boss_fight', {
+      bossClicks: b.bossClicks, scores, teamAvg: Math.round(teamAvg * 10) / 10, participants: scores.length,
+      minPlayers: b.minPlayers, forfeit, won, bonus: b.bonus,
+    });
+    if (won) for (const p of order) movePassive(p, b.bonus, 'boss_bonus');
+  }
+
   const grantPowerup = (p: PlayerState, source: string, fixed?: PowerUp) => {
     if (p.heldPowerup) {
       emit(p.id, 'powerup_full', { source, held: p.heldPowerup });

@@ -28,7 +28,7 @@ export const DECISION_TEXT = {
 const REASONS = {
   trap: null, two_up: null, wyr_hit: null, wyr_wrong: null, boost: null, survey_good: null, survey_bad: null,
   consignment_bonus: "Hands are already full, so it's 3 bonus squares instead", devils_deal: null, hell_escape: null,
-  swap: null, swapped: null, bonus_roll: null, streak_bonus: null,
+  swap: null, swapped: null, bonus_roll: null, streak_bonus: null, boss_bonus: null,
 };
 
 /** Event text with the leader named on Performance Review days. names: nicknames of the leader(s). */
@@ -493,6 +493,23 @@ export class Replay {
           body: `${who} landed on a decision square and gets to choose at the next lock-in. On offer:\n\n${d.options.map((o) => `${DECISION_NAMES[o]}. ${DECISION_TEXT[o]}`).join('\n\n')}`,
           foot: "Whatever they choose plays out at 4pm tomorrow, before their normal roll. If they don't lock in, it's an automatic pass." });
         break;
+      case 'boss_fight': {
+        const scores = (d.scores ?? []).map((s) => ({ ...s, avatarKey: this.avatar[s.playerId], name: this.nick[s.playerId] ?? 'Someone' }));
+        const top = [...scores].sort((a, b) => b.clicks - a.clicks)[0];
+        this.note(d.won ? `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. K.O.! Everyone moves forward ${d.bonus}`
+          : d.forfeit ? `Boss Fight: only ${d.participants} played, so the Boss wins. Tomorrow is a Budget Freeze`
+            : `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. The Boss wins. Tomorrow is a Budget Freeze`);
+        await this.card({ avatarKey: 'boss', kicker: 'Boss Fight', tone: d.won ? 'gold' : 'red',
+          titleBefore: 'Round one, fight!', title: d.won ? 'K.O.! The team wins' : d.forfeit ? 'Forfeit: the Boss wins' : 'The Boss survives',
+          anim: { kind: 'boss', scores, boss: d.bossClicks, avg: d.teamAvg, won: d.won, forfeit: d.forfeit },
+          body: d.won
+            ? `The team averaged ${d.teamAvg} clicks against the Boss's ${d.bossClicks}. Everyone on the board moves forward ${d.bonus} squares, and the square they land on doesn't count.`
+            : d.forfeit
+              ? `Only ${d.participants} had a go, and at least ${d.minPlayers} were needed. The Boss wins by forfeit, so tomorrow is a Budget Freeze: every roll moves one square less.`
+              : `The team averaged ${d.teamAvg} clicks, but the Boss scored ${d.bossClicks}. Tomorrow is a Budget Freeze: every roll moves one square less.`,
+          foot: top ? `Top hitter: ${top.name} with ${top.clicks} clicks. ${d.participants} took part.` : 'Nobody took part.' });
+        break;
+      }
       case 'swap':
         if (d.targetId) {
           this.note(`Hot Desk Swap: trades desks with ${this.nick[d.targetId]}`);

@@ -55,6 +55,7 @@ function render() {
   renderBoard(s);
   renderWyr();
   renderDays();
+  renderBoss();
 }
 
 function renderSeason(s, live) {
@@ -158,6 +159,24 @@ function renderBoard(s) {
   if (board.size !== s.board_size) board.setSize(s.board_size);
   board.squares = data.squares;
   board.tokens = (data.players ?? []).map((p) => ({ id: p.id, avatarKey: p.avatar_key, pos: p.in_hell ? 0 : p.position, inHell: p.in_hell, devil: p.devil_marked }));
+}
+
+function renderBoss() {
+  const list = data.bossFights ?? [];
+  if (!$('bossDate').value && data.nextGameDate) $('bossDate').value = data.nextGameDate;
+  $('bossList').innerHTML = !list.length ? '<p class="note">No fights scheduled.</p>'
+    : `<table><tr><th>Day</th><th>Status</th><th>Your score</th><th>Played</th><th>Result</th><th></th></tr>
+      ${list.map((f) => {
+        const r = f.result ?? {};
+        const result = f.status !== 'resolved' ? '-' : r.won ? `Team won (${r.teamAvg})` : r.forfeit ? `Forfeit (${r.participants} played)` : `Boss won (team ${r.teamAvg})`;
+        return `<tr><td>${esc(String(f.game_date).slice(0, 10))}</td><td>${esc(f.status)}</td><td>${f.boss_clicks ?? 'not set'}</td><td>${f.played}</td><td>${esc(result)}</td>
+          <td>${f.status === 'scheduled' ? `<button class="btn small ghost" data-bcancel="${esc(String(f.game_date).slice(0, 10))}">Cancel</button>` : ''}</td></tr>`;
+      }).join('')}</table>`;
+  $('bossList').querySelectorAll('[data-bcancel]').forEach((b) => (b.onclick = () => act('boss_cancel', { date: b.dataset.bcancel })));
+  $('bossSchedule').onclick = async () => {
+    const r = await act('boss_schedule', { date: $('bossDate').value });
+    if (r) toast('Boss Fight scheduled. On the day, open Watch the game and set your score before 4pm.');
+  };
 }
 
 function renderWyr() {

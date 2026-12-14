@@ -1,8 +1,9 @@
 // Mapping between database rows and engine types, plus the transactional
 // resolver used by the `resolve` function (cron) and the admin "resolve now" action.
 import { sql, newSeed, type Sql } from './db.ts';
+import { bossInputFor } from './boss.ts';
 import {
-  computeAwards, createRng, planResolution, resolveDay, DEFAULT_CONFIG,
+  computeAwards, createRng, nextWeekday, planResolution, resolveDay, DEFAULT_CONFIG,
 } from './engine/index.ts';
 import type {
   DecisionChoice, LockIn, PlayerState, SeasonConfig, Square, WyrQuestion,
@@ -115,6 +116,8 @@ async function resolveOne(tx: Sql, season: Season, date: string) {
     for (const r of await tx`select id, answer from wyr_questions where id in ${tx(pendingIds)}`) answers[r.id] = r.answer;
   }
 
+  const boss = await bossInputFor(tx, season, date, players.filter((p) => !p.finishedOn).length);
+
   const seed = newSeed();
   const result = resolveDay({
     date,
@@ -125,7 +128,19 @@ async function resolveOne(tx: Sql, season: Season, date: string) {
     lockIns,
     wyrAvailable: available,
     wyrAnswers: answers,
+    boss: boss?.input ?? null,
   }, createRng(seed));
+
+  if (boss) {
+    const fight = result.log.find((e) => e.kind === 'boss_fight')?.data ?? {};
+    await tx`update boss_fights set status = 'resolved', result = ${tx.json(fight as never)} where id = ${boss.id}`;
+    // The boss won: the next game day is a Budget Freeze for everyone.
+    if (!fight.won) {
+      await tx`
+        insert into daily_events (season_id, game_date, event_key) values (${season.id}, ${nextWeekday(date)}, 'drought')
+        on conflict (season_id, game_date) do update set event_key = 'drought'`;
+    }
+  }
 
   for (const p of result.players) {
     await tx`

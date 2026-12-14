@@ -6,6 +6,7 @@ import { paintAvatar, avatarColour } from './sprites.js';
 import { isMuted, setMuted, sfx } from './sound.js';
 import { pixelText } from './pixelfont.js';
 import { showWelcome } from './welcome.js';
+import { openBossFight, bossStatusHtml } from './bossfight.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,8 +195,9 @@ function showCard(c, done) {
   ov.className = `cardov tone-${c.tone ?? 'gold'}`;
   const p = c.playerId ? st.players.find((x) => x.id === c.playerId) : null;
   const av = $('cardAvatar');
-  av.classList.toggle('none', !p);
+  av.classList.toggle('none', !p && !c.avatarKey);
   if (p) paintAvatar(av, p.avatarKey, 0, { scale: 6, devil: c.devil || p.devilMarked, hell: c.hell });
+  else if (c.avatarKey) paintAvatar(av, c.avatarKey, 0, { scale: 6 });
   $('cardKicker').textContent = c.kicker ?? '';
   $('cardBody').textContent = c.body ?? '';
   $('cardFoot').textContent = c.foot ?? '';
@@ -379,6 +381,43 @@ function runAnim(stage, anim, onDone) {
     const finalise = () => { stamp.classList.add('down', 'instant'); };
     later(() => { stamp.classList.add('down'); sfxSafe(anim.approved ? 'powerup' : 'trap'); }, 900);
     later(() => land(finalise), 1500);
+    return { finish: () => land(finalise), cancel: stop };
+  }
+
+  if (anim.kind === 'boss') {
+    // The Boss's health bar against the team's running average, one hit per player, then the reveal.
+    stage.innerHTML = `<div class="bossfight">
+      <div class="bossrow"><canvas width="32" height="32"></canvas><div class="hp"><i></i><span>THE BOSS: <b>???</b></span></div></div>
+      <div class="hits"></div><div class="avgline">Team average <b>0</b></div><div class="animlabel"></div></div>`;
+    try { paintAvatar(stage.querySelector('canvas'), 'boss', 0, { scale: 2 }); } catch { /* placeholder */ }
+    const hp = stage.querySelector('.hp i');
+    const hits = stage.querySelector('.hits');
+    const avgEl = stage.querySelector('.avgline b');
+    let sum = 0;
+    const hitAt = (i) => {
+      const s = anim.scores[i];
+      sum += s.clicks;
+      const avg = sum / (i + 1);
+      hits.insertAdjacentHTML('beforeend', `<div class="hit"><canvas width="32" height="32"></canvas><span>${s.clicks}</span></div>`);
+      try { paintAvatar(hits.lastElementChild.querySelector('canvas'), s.avatarKey, 0, { scale: 1 }); } catch { /* placeholder */ }
+      avgEl.textContent = (Math.round(avg * 10) / 10).toString();
+      hp.style.width = `${Math.max(4, Math.min(100, (1 - (avg - anim.boss * 0.5) / anim.boss) * 100))}%`;
+      stage.querySelector('.bossrow').classList.remove('ouch'); void stage.offsetWidth; stage.querySelector('.bossrow').classList.add('ouch');
+      sfxSafe('step');
+    };
+    const finalise = () => {
+      if (!hits.children.length) anim.scores.forEach((_, i) => hitAt(i));
+      while (hits.children.length < anim.scores.length) hitAt(hits.children.length);
+      avgEl.textContent = String(anim.avg);
+      stage.querySelector('.hp b').textContent = String(anim.boss);
+      hp.style.width = anim.won ? '0%' : '100%';
+      stage.querySelector('.bossfight').classList.add(anim.won ? 'ko' : 'survives');
+      stage.querySelector('.animlabel').innerHTML = anim.won ? '<span class="good">K.O.!</span>' : anim.forfeit ? '<span class="bad">FORFEIT</span>' : '<span class="bad">THE BOSS SURVIVES</span>';
+    };
+    anim.scores.forEach((_, i) => later(() => hitAt(i), 400 + i * 450));
+    const end = 400 + anim.scores.length * 450 + 700;
+    later(() => { stage.querySelector('.hp b').textContent = String(anim.boss); sfxSafe(anim.won ? 'win' : 'hell'); }, end);
+    later(() => land(finalise), end + 900);
     return { finish: () => land(finalise), cancel: stop };
   }
 
@@ -651,6 +690,7 @@ function render() {
     renderMe();
     renderTurn();
   }
+  renderBossSide();
   renderDays();
   deadline = st.today.msUntilReveal == null ? null : Date.now() + st.today.msUntilReveal;
   tickCountdown();
@@ -805,6 +845,9 @@ function renderTurn() {
       ? "You're in Meeting Hell. Lock in and you'll roll once at 4pm: a 6 gets you out."
       : 'Lock in before 4pm. The dice roll for everyone at 4pm.'}</p>
       <div class="evline"><span class="event">${esc(ev.name)}:</span> ${esc(todayEventText())}</div>`;
+    if (st.boss?.bossReady && st.boss.myScore === null) {
+      html += `<button class="btn bossbanner" data-boss="1"><b>BOSS FIGHT TODAY</b><span>Take your 30-second go. Beat the Boss on average and everyone moves forward ${st.boss.bonus}.</span></button>`;
+    }
     if (canPlay) {
       html += `<button class="btn ghost puline${sel.play ? ' on' : ''}" id="playPu">
         <span class="pubox">${sel.play ? 'X' : ''}</span>
@@ -849,6 +892,7 @@ function renderTurn() {
 
   const body = $('turnBody');
   body.innerHTML = html;
+  body.querySelector('[data-boss]')?.addEventListener('click', () => { showTurnBox(false); bossOpen(); });
   body.querySelectorAll('[data-open]').forEach((bt) => (bt.onclick = () => {
     turnView = bt.dataset.open; sel.decision = turnView; sel.wyrPick = null; sel.coinCall = null; renderTurn();
   }));
@@ -915,6 +959,33 @@ function renderDice(values, opts = {}) {
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   bar.innerHTML = values.map((v) => `<div class="die${opts.tumble ? ' tumble' : ''}${v === 6 && !opts.tumble ? ' six' : ''}">
     ${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[v].includes(i) ? 'on' : ''}"></i>`).join('')}</div>`).join('');
+}
+
+// ---------- Boss Fight ----------
+
+function bossOpen() {
+  const me = st.players.find((p) => p.isMe);
+  openBossFight({
+    boss: { ...st.boss },
+    isHost: !!st.spectator,
+    avatarKey: me?.avatarKey,
+    start: () => api.bossStart(),
+    submit: (clicks) => api.bossSubmit(clicks),
+    onClose: (changed) => { if (changed) load(); else renderTurn(); },
+  });
+}
+
+function renderBossSide() {
+  const el = $('bossSide');
+  const b = st.boss;
+  const show = !!b && st.season.status === 'active' && !st.season.paused && !holdBack;
+  el.classList.toggle('hidden', !show);
+  if (!show) return;
+  const host = !!st.spectator;
+  const label = host ? (b.myScore === null ? 'SET THE BOSS SCORE' : 'PRACTISE') : b.bossReady && b.myScore === null ? 'TAKE YOUR GO' : 'OPEN';
+  el.innerHTML = `<h2>Boss Fight</h2>${bossStatusHtml(b, host)}
+    ${host || b.bossReady ? `<button class="btn ${label.startsWith('PRACT') || label === 'OPEN' ? 'ghost' : 'gold'}" id="bossBtn">${label}</button>` : ''}`;
+  $('bossBtn')?.addEventListener('click', bossOpen);
 }
 
 // ---------- countdown ----------

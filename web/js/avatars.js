@@ -187,6 +187,33 @@ export const CUSTOM_AVATARS = {
     },
   },
 
+  boss: {
+    label: 'The Boss', colour: '#ffcc33', hidden: true,
+    horns: [10, 20, 0],
+    draw(px, shade, f) {
+      const skin = '#f1c39b', suit = '#23284a', suitL = '#353c6a', hair = '#c8ccd8', tie = '#d8282a';
+      // legs and shiny shoes
+      const step = f ? 1 : 0;
+      px(10, 25, 5, 4 + step, '#1a1d36'); px(17, 25, 5, 4 - step, '#1a1d36');
+      px(9, 28 + step, 6, 3, OUT); px(17, 28 - step, 6, 3, OUT); px(10, 28 + step, 2, 1, '#5a5a6a'); px(18, 28 - step, 2, 1, '#5a5a6a');
+      // suit with broad shoulders, white shirt and red power tie
+      px(6, 15, 20, 11, suit); px(6, 15, 20, 1, suitL); px(6, 16, 1, 9, suitL);
+      px(13, 15, 6, 6, '#f4f4f8'); px(15, 15, 2, 8, tie); px(15, 15, 2, 1, '#ff5a5a');
+      px(12, 15, 2, 5, suitL); px(18, 15, 2, 5, suitL); // lapels
+      px(9, 18, 2, 1, '#f4f4f8'); // pocket square
+      // arm holding a coffee mug
+      px(24, 16, 3, 7, suit); px(25, 22, 3, 2, skin);
+      px(26, 19 - step, 5, 5, '#f4f4f8'); px(27, 20 - step, 3, 1, tie); px(31, 20 - step, 1, 2, '#f4f4f8');
+      if (f) { px(27, 15, 1, 2, '#c8c8d0'); px(29, 14, 1, 2, '#c8c8d0'); }
+      // big square head, slicked silver hair, sunglasses, smug grin
+      px(9, 4, 14, 11, skin); px(9, 13, 14, 2, shade(skin, -0.12)); px(20, 5, 3, 9, shade(skin, -0.14));
+      px(9, 2, 14, 3, hair); px(8, 3, 2, 5, hair); px(22, 3, 2, 5, hair); px(10, 2, 10, 1, '#ffffff');
+      px(9, 7, 14, 3, OUT); px(10, 7, 5, 2, '#2a3048'); px(17, 7, 5, 2, '#2a3048'); px(11, 7, 2, 1, '#8fd3ff'); px(18, 7, 2, 1, '#8fd3ff');
+      px(15, 10, 2, 2, shade(skin, -0.2));
+      px(12, 12, 8, 1, '#7a2a1a'); px(19, 11, 1, 1, '#7a2a1a');
+    },
+  },
+
   viking: {
     label: 'Viking', colour: '#e8823a',
     horns: [11, 19, 0],

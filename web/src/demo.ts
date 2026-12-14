@@ -39,6 +39,7 @@ interface DemoState {
   swapEnabled: boolean;
   seasonTag?: string;
   rigged?: Record<string, number[]>; // test lab: your next dice
+  boss?: { date: string; bossClicks: number; scores: Record<string, number>; startedAt?: number } | null;
 }
 
 /** Test lab scenarios. Each sets up the demo player (Rookie) so a mechanic happens at the next 4pm. */
@@ -57,6 +58,8 @@ export const SCENARIOS: { key: string; group: string; label: string; then: strin
   { key: 'sq_survey', group: 'Squares', label: 'Land on an engagement survey', then: 'Press ROLL, then Skip to 4pm. It is 50/50, so try it a few times.' },
   { key: 'sq_powerup', group: 'Squares', label: 'Land on a power-up square', then: 'Press ROLL, then Skip to 4pm.' },
   { key: 'sq_decision', group: 'Squares', label: 'Land on a decision square', then: 'Press ROLL, then Skip to 4pm. Your choice appears on the lock-in panel for the next day.' },
+  { key: 'boss_weak', group: 'Boss Fight', label: 'Boss Fight today, boss scored 45', then: 'Press BOSS FIGHT, take your go, then Skip to 4pm.' },
+  { key: 'boss_strong', group: 'Boss Fight', label: 'Boss Fight today, boss scored 85', then: 'Press BOSS FIGHT, take your go, then Skip to 4pm.' },
   { key: 'dice_two_sixes', group: 'Dice', label: 'Roll 6, 6, then 2', then: 'Press ROLL, then Skip to 4pm.' },
   { key: 'dice_hell', group: 'Dice', label: 'Roll three sixes (Meeting Hell)', then: 'Press ROLL, then Skip to 4pm.' },
   { key: 'hell_escape', group: 'Dice', label: 'Start in Meeting Hell and roll a 6', then: 'Press ROLL, then Skip to 4pm.' },
@@ -105,6 +108,18 @@ export function createDemoApi() {
   let s = load() ?? fresh('Rookie', false);
   save(s);
   const me = () => s.players[0];
+  const bossSummary = () => {
+    const b = s.boss;
+    if (!b || b.date !== s.date) return null;
+    const vals = Object.values(b.scores) as number[];
+    const avg = vals.length ? vals.reduce((x, y) => x + y, 0) / vals.length : null;
+    const watching = /watch/.test(location.hash);
+    return {
+      date: b.date, seconds: 30, bonus: 6, minPlayers: 5, bossReady: true, played: vals.length,
+      teamAvg: avg === null ? null : Math.round(avg * 10) / 10, playedIds: Object.keys(b.scores),
+      myScore: watching ? b.bossClicks : b.scores[me().id] ?? null,
+    };
+  };
 
   const api = {
     demo: true,
@@ -138,7 +153,24 @@ export function createDemoApi() {
         today: { gameDate: s.date, event: { key: ev.key, name: ev.name, text: ev.text }, msUntilReveal: null },
         resolvedDates: Object.keys(s.logs).sort(),
         winnerId: s.winnerId,
+        boss: bossSummary(),
       };
+    },
+
+    async bossStart() {
+      if (!s.boss || s.boss.date !== s.date) throw new Error('No Boss Fight today.');
+      if (s.boss.scores[me().id] != null) throw new Error("You've had your go.");
+      s.boss.startedAt = Date.now();
+      save(s);
+      return { startedAt: new Date().toISOString(), seconds: 30 };
+    },
+
+    async bossSubmit(clicks: number) {
+      if (!s.boss || s.boss.date !== s.date) throw new Error('No Boss Fight today.');
+      if (clicks > 450) throw new Error("That's over 15 clicks a second. Mouse or one finger only, no auto-clickers.");
+      s.boss.scores[me().id] = Math.floor(clicks);
+      save(s);
+      return { clicks };
     },
 
     async lockin(body: { playPowerup?: boolean; decisionChoice?: DecisionChoice | null; wyrPick?: 'a' | 'b'; coinCall?: 'heads' | 'tails' }) {
@@ -194,7 +226,16 @@ export function createDemoApi() {
         wyrAvailable: s.wyrAvailable,
         wyrAnswers: s.answers,
         riggedDice: s.rigged ?? {},
+        boss: s.boss && s.boss.date === date ? {
+          bossClicks: s.boss.bossClicks, minPlayers: 5, bonus: 6,
+          scores: Object.entries(s.boss.scores).map(([playerId, clicks]) => ({ playerId, clicks: clicks as number })),
+        } : null,
       }, rng);
+      if (s.boss && s.boss.date === date) {
+        const fight = r.log.find((e) => e.kind === 'boss_fight')?.data;
+        if (fight && !fight.won) s.events[nextWeekday(date)] = 'drought';
+        s.boss = null;
+      }
       s.rigged = {};
       s.players = r.players;
       s.squares = r.squares;
@@ -261,6 +302,12 @@ export function createDemoApi() {
         case 'sq_decision': landOn((q) => q.type === 'decision'); break;
         case 'dice_two_sixes': m.devilMarked = false; s.rigged = { [m.id]: [6, 6, 2] }; break;
         case 'dice_hell': s.rigged = { [m.id]: [6, 6, 6] }; break;
+        case 'boss_weak': case 'boss_strong': {
+          const scores: Record<string, number> = {};
+          for (const p of s.players.slice(1, 6)) scores[p.id] = 52 + Math.floor(Math.random() * 14);
+          s.boss = { date: s.date, bossClicks: key === 'boss_weak' ? 45 : 85, scores };
+          break;
+        }
         case 'hell_escape': m.inHell = true; m.position = 0; s.rigged = { [m.id]: [6] }; break;
         case 'hell_stay': m.inHell = true; m.position = 0; s.rigged = { [m.id]: [2] }; break;
         case 'streak': m.streak = 4; break;

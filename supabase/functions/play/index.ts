@@ -6,6 +6,7 @@
 import { serve, HttpError, clientIp } from '../_shared/http.ts';
 import { sql, hashKey, rateLimit, safeEqual } from '../_shared/db.ts';
 import { currentSeason, runResolution, toPlayer, type Season } from '../_shared/store.ts';
+import { fightSummary, startGo, submitGo } from '../_shared/boss.ts';
 import {
   DECISION_NAMES, DECISION_TEXT, POWERUP_NAMES, POWERUP_TEXT, dueDates, getEvent, lockInDate, msUntilReveal,
 } from '../_shared/engine/index.ts';
@@ -39,6 +40,10 @@ serve(async (body, req) => {
       return await lockIn(season, me.id, body);
     case 'replay':
       return await replay(season, String(body.date ?? ''));
+    case 'boss_start':
+      return await startGo(season, me?.id ?? null);
+    case 'boss_submit':
+      return await submitGo(season, me?.id ?? null, body.clicks);
     case 'hall':
       return { hall: await sql`select season_name, award, player_nickname, detail from hall_of_fame where published order by id` };
     default:
@@ -115,6 +120,7 @@ async function state(seasonIn: Season, myId: string | null) {
       msUntilReveal: msUntilReveal(now),
     },
     resolvedDates: resolved.map((r) => r.game_date),
+    boss: await fightSummary(season, myId, now),
     winnerId: season.winner_player_id,
   };
 }

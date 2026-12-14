@@ -32,6 +32,8 @@ export function realApi(key) {
     lockin: (body) => post('play', { key, action: 'lockin', ...body }),
     replay: (date) => post('play', { key, action: 'replay', date }),
     hall: () => post('play', { key, action: 'hall' }),
+    bossStart: () => post('play', { key, action: 'boss_start' }),
+    bossSubmit: (clicks) => post('play', { key, action: 'boss_submit', clicks }),
   };
 }
 

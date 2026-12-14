@@ -15,7 +15,7 @@ export const PLACEHOLDERS = {
 import { CUSTOM_AVATARS } from './avatars.js';
 
 /** Every avatar the host can pick: the custom ones first, then the placeholder office workers. */
-export const AVATAR_KEYS = [...Object.keys(CUSTOM_AVATARS), ...Object.keys(PLACEHOLDERS)];
+export const AVATAR_KEYS = [...Object.keys(CUSTOM_AVATARS).filter((k) => !CUSTOM_AVATARS[k].hidden), ...Object.keys(PLACEHOLDERS)];
 export const avatarColour = (k) => CUSTOM_AVATARS[k]?.colour ?? PLACEHOLDERS[k]?.c ?? '#a99fcf';
 export const avatarLabel = (k) => CUSTOM_AVATARS[k]?.label ?? k.replace('placeholder_', 'Office worker ');
 

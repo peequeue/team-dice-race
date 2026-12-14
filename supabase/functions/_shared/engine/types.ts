@@ -92,8 +92,17 @@ export interface DayInput {
   lockIns: LockIn[]; // manual lock-ins only; anyone missing is auto-rolled
   wyrAvailable: WyrQuestion[]; // unused this season
   wyrAnswers: Record<string, 'a' | 'b'>; // answers for questions currently attached to pending decisions
+  /** Today's Boss Fight, if the host scheduled one and set a score. Applied before anyone rolls. */
+  boss?: BossFightInput | null;
   /** Demo test lab and tests only: dice values a player's own rolls take first. The server never sets this. */
   riggedDice?: Record<string, number[]>;
+}
+
+export interface BossFightInput {
+  bossClicks: number;
+  scores: { playerId: string; clicks: number }[]; // official goes only
+  minPlayers: number; // fewer than this and the boss wins by forfeit
+  bonus: number; // squares each player moves forward if the team wins
 }
 
 export interface LogEntry {
