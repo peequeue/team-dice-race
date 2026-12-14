@@ -62,7 +62,11 @@ export class Board {
 
   /** Centre point of a square. 0 = reception, > size = Long Service Leave, -1 = Meeting Hell. */
   xy(pos) {
-    if (pos === -1) return { x: PAD * 2 + COLS * TILE + HELL_W / 2, y: PAD + BAND + (this.rows * TILE) / 2 + 20 };
+    if (pos === -1) {
+      // With the designed boardroom, stand in the clear strip between the end chair and the flames.
+      const floor = PAD + BAND + this.rows * TILE;
+      return { x: PAD * 2 + COLS * TILE + HELL_W / 2, y: ART.hell ? floor - ART.hell.height + 364 : PAD + BAND + (this.rows * TILE) / 2 + 20 };
+    }
     if (pos <= 0) return { x: PAD + TILE / 2, y: PAD + BAND + this.rows * TILE + BAND / 2 };
     if (pos > this.size) {
       const lastRow = this.rows - 1;
@@ -505,9 +509,10 @@ export class Board {
       const n = group.length;
       const k = group.indexOf(t);
       const base = this.xy(t.inHell ? -1 : Math.min(t.pos, this.size + 1));
-      const spread = t.inHell ? 22 : n > 1 ? 11 : 0;
+      const spread = t.inHell ? 32 : n > 1 ? 11 : 0;
       const ox = n > 1 ? ((k % 3) - (Math.min(n, 3) - 1) / 2) * spread : 0;
-      const oy = n > 1 ? (Math.floor(k / 3) - 0.5) * spread * 0.8 : 0;
+      // in Meeting Hell, extra rows stack upwards, away from the flames
+      const oy = t.inHell ? -Math.floor(k / 3) * 22 : n > 1 ? (Math.floor(k / 3) - 0.5) * spread * 0.8 : 0;
       const frame = t.walking ? Math.floor(this.tick / 6) % 2 : 0;
       const hop = t.walking && frame === 0 ? -3 : 0;
       const sx = Math.round(base.x + ox + (t.dx ?? 0) - 16);
