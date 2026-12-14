@@ -18,7 +18,7 @@ export interface DailyEvent {
 }
 
 export const EVENTS: DailyEvent[] = [
-  { key: 'quiet', name: 'Business as Usual', text: 'Nothing special today. Everyone rolls as normal.', weight: 8 },
+  { key: 'quiet', name: 'Business as Usual', text: 'Normal rolls today.', weight: 8 },
   {
     key: 'drought', name: 'Budget Freeze', text: 'Belts are tightening. Every roll moves one square less today, but never less than one.', weight: 1,
     total: (t) => Math.max(1, t - 1),

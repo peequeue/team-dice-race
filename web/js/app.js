@@ -1,7 +1,8 @@
 // Player page.
 import { readKey, functionsUrl, realApi, demoApi } from './api.js';
 import { Board } from './board.js';
-import { Replay, eventText, POWERUP_NAMES, POWERUP_TEXT, DECISION_NAMES, DECISION_TEXT } from './replay.js';
+import { Replay, eventText, decisionStakes, POWERUP_NAMES, POWERUP_TEXT, DECISION_NAMES, DECISION_TEXT } from './replay.js';
+import { buildRecap } from './recap.js';
 import { paintAvatar, avatarColour } from './sprites.js';
 import { isMuted, setMuted, sfx } from './sound.js';
 import { pixelText } from './pixelfont.js';
@@ -39,31 +40,14 @@ const replay = new Replay(board, {
 // ---------- click for info ----------
 
 const ZONE_NAMES = new Proxy({}, { get: (_, k) => String(k) }); // board zones already carry display names
-const DECISION_TAGLINE = {
-  two_up: 'Call heads or tails', wyr: "Guess the boss's answer", book_truck: 'Move exactly 4, no dice',
-  consignment: 'Usually a power-up, sometimes rework', devils_deal: '+10 now, but at a price', pass: 'Play it safe',
-};
-const POWERUP_BLURB = {
-  double_dice: "Roll two dice and add them together. Sixes don't roll again, so there's no risk of Meeting Hell.",
-  shield: "You have paid time off when the next trap door lands, so it can't touch you. Works on its own.",
-  lucky_roll: 'If your roll comes up a 1 or 2, it gets undone and rolled again automatically.',
-  swap: 'After you move, swap desks with whoever is just ahead of you.',
-};
+
+const POWERUP_BLURB = POWERUP_TEXT;
 const row = (k, v) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`;
 // What each power-up does, in plain words, for the power-up card in the turn box.
 const POWERUP_HOW = {
-  double_dice: {
-    what: 'Roll two dice instead of one and add them together, so you usually move about twice as far.',
-    tip: "Sixes don't roll again with it, so there's no risk of Meeting Hell. Good to play any day.",
-  },
-  lucky_roll: {
-    what: "If your roll comes up a 1 or 2, it's undone and rolled again automatically.",
-    tip: "It's used up once you play it, even if you roll a 3 or more and don't need it.",
-  },
-  swap: {
-    what: 'After you move, you swap desks with whoever is just ahead of you.',
-    tip: 'Best when the next player ahead is well in front of you.',
-  },
+  double_dice: { what: "Roll 2 dice and add them. Sixes don't roll again, so there's no Meeting Hell risk.", tip: '' },
+  lucky_roll: { what: "If you roll a 1 or 2, it's rerolled.", tip: "It's used up once you play it, even if you roll 3 or more." },
+  swap: { what: 'After you move, you swap squares with the player just ahead of you.', tip: 'Best when the next player ahead is well in front of you.' },
 };
 
 /** The power-up card: what it does, why holding it costs you, and a clear play-or-save choice. */
@@ -71,17 +55,17 @@ function powerupCard(m, { lockButtons }) {
   const pu = m.heldPowerup;
   const how = POWERUP_HOW[pu.key] ?? { what: POWERUP_BLURB[pu.key] ?? '', tip: '' };
   const choose = lockButtons
-    ? `<div class="pubtns"><button class="btn roll gold" data-pu="play">ROLL + PLAY ${esc(pu.name.toUpperCase())}</button>
-        <button class="btn ghost" data-pu="save">ROLL, SAVE IT FOR LATER</button></div>
-        <p class="note" style="text-align:center">Either button locks in your turn.</p>`
-    : `<div class="row pubtns2"><button class="btn ${sel.play === true ? 'gold' : 'ghost'}" data-pu="play">PLAY IT TODAY</button>
-        <button class="btn ${sel.play === false ? 'gold' : 'ghost'}" data-pu="save">SAVE IT</button></div>`;
+    ? `<p class="lockwarn">Both choices lock in your turn. You can't change it afterwards.</p>
+        <div class="pubtns"><button class="btn gold" data-pu="play">Play it &amp; lock in</button>
+        <button class="btn" data-pu="save">Save it &amp; lock in</button></div>`
+    : `<div class="pubtns2"><button class="btn ${sel.play === true ? 'gold' : 'ghost'}" data-pu="play">Play it today</button>
+        <button class="btn ${sel.play === false ? 'gold' : 'ghost'}" data-pu="save">Save it</button></div>`;
   return `<div class="pucard">
     <div class="kicker">Your power-up</div>
-    <div class="puname2">${iconHtml(pu.key, 32, 'puicon')}${esc(pu.name)}</div>
+    <div class="puname2">${iconHtml(pu.key, 32, 'puicon')}${esc(pu.name)}<span class="puwhen">PLAY AT LOCK-IN</span></div>
     <p>${esc(how.what)}</p>
     ${how.tip ? `<p class="note">${esc(how.tip)}</p>` : ''}
-    <p class="puwarn">While you hold it, landing on a power-up square gives you nothing.</p>
+    <p class="puslot">You can hold 1 power-up. While you keep this one, power-up squares won't give you another.</p>
     ${choose}</div>`;
 }
 
@@ -122,7 +106,7 @@ function showInfo(h) {
     kicker = p.isMe ? 'That\'s you' : `Currently ${ordinal(rankOf(p))}`;
     title = p.nickname;
     const where = p.finishedOn ? 'On Long Service Leave' : p.inHell ? 'In Meeting Hell, needs a 6 to escape'
-      : p.position === 0 ? 'Still on their first day' : `Square ${p.position}, ${ZONE_NAMES[board.zone(p.position).name]}. ${size - p.position + 1} to go`;
+      : p.position === 0 ? 'Still on their first day, at reception' : `Square ${p.position} · ${ZONE_NAMES[board.zone(p.position).name]}`;
     const pu = p.heldPowerup;
     body = `<p>${esc(where)}</p>`
       + row('Power-up', pu ? esc(POWERUP_NAMES[pu]) : 'None')
@@ -144,12 +128,12 @@ function showInfo(h) {
     pic = obj ? ['board', ...OBJECTS[obj]] : ['board', ...FLOORS[board.zoneIndex(h.idx)][0]];
     if (sq.type === 'powerup') {
       title = 'Power-up square';
-      body = `<p>Finish your roll here to pick up a power-up, chosen at random at 4pm. Each is equally likely:</p>`
+      body = `<p>Finish your roll here to get a random power-up, if you aren't already holding one. Each is equally likely:</p>`
         + pool.map((k) => `<div class="opt withicon">${iconHtml(k, 32)}<div><b>${esc(POWERUP_NAMES[k])}</b><br>${esc(POWERUP_BLURB[k])}</div></div>`).join('')
         + `<p class="note">You can only hold one at a time. If your hands are already full, landing here does nothing.</p>` + who;
     } else if (sq.type === 'decision') {
       title = 'Decision square';
-      body = `<p>Finish your roll here and two of these are offered at random, plus Pass. You choose at your next lock-in.</p>`
+      body = `<p>Finish your roll here to get 2 random options plus Pass. You choose next time you lock in.</p>`
         + ['two_up', 'wyr', 'book_truck', 'consignment', 'devils_deal'].map((k) =>
           `<div class="opt withicon">${iconHtml(k, 32)}<div><b>${esc(DECISION_NAMES[k])}${k === 'devils_deal' ? ' (rare, about 1 offer in 8)' : ''}</b><br>${esc(DECISION_TEXT[k])}</div></div>`).join('') + who;
     } else if (sq.type === 'trap') {
@@ -183,8 +167,8 @@ function showInfo(h) {
     title = 'Meeting Hell';
     pic = ['items', 128, 128, 96, 32, 32]; // the MEETING HELL sign
     const inHell = st.players.filter((p) => p.inHell).map((p) => esc(p.nickname));
-    body = `<p>Roll three sixes in a row (two, if you've done a Devil's Deal) and you're far too keen. You get dragged into back-to-back meetings, and that whole turn's movement is cancelled.</p>
-      <p>In Meeting Hell you roll once a day. Only a 6 gets you out, back to square 1. Power-ups can't be played here, but they stay safe in your pocket.</p>
+    body = `<p>Roll three 6s in a row (two, after a Devil's Deal) and you're far too keen. That turn's movement is cancelled and you're dragged into back-to-back meetings.</p>
+      <p>In Meeting Hell you roll once a day. A 6 gets you out, back to square 1. You keep your power-up, but you can't play it there.</p>
       <p class="note">${inHell.length ? `Stuck in meetings now: ${inHell.join(', ')}` : 'Nobody in there at the moment.'}</p>`;
   } else if (h.kind === 'start') {
     kicker = 'Square 0';
@@ -196,7 +180,7 @@ function showInfo(h) {
     title = 'Long Service Leave';
     pic = ['finish', 150, 4];
     const done = st.players.filter((p) => p.finishedOn).map((p) => esc(p.nickname));
-    body = `<p>The ultimate goal. Get past square ${size} to finish, no exact roll needed. The first player here wins the season and goes on extended leave.</p>${done.length ? `<p class="note">On leave: ${done.join(', ')}</p>` : ''}`;
+    body = `<p>The ultimate goal. First past square ${size} wins. No exact roll needed. The first player here wins the season and goes on extended leave.</p>${done.length ? `<p class="note">On leave: ${done.join(', ')}</p>` : ''}`;
   }
 
   const av = $('infoAvatar');
@@ -360,7 +344,7 @@ function runAnim(stage, anim, onDone) {
       boxes.forEach((bx) => {
         const tags = [];
         if (bx.dataset.k === anim.answer) tags.push('THE BOSS');
-        if (bx.dataset.k === anim.pick) tags.push('YOUR GUESS');
+        if (bx.dataset.k === anim.pick) tags.push('THEIR GUESS');
         if (tags.length) bx.insertAdjacentHTML('beforeend', `<span class="tag">${tags.join(' + ')}</span>`);
       });
       const right = anim.pick === anim.answer;
@@ -412,7 +396,7 @@ function runAnim(stage, anim, onDone) {
     const finalise = () => {
       needle.style.transition = 'none';
       needle.style.setProperty('--p', end / 100);
-      stage.querySelector('.animlabel').innerHTML = `<span class="${anim.positive ? 'good' : 'bad'}">${anim.positive ? 'GREAT RESULTS' : 'POOR RESULTS'}</span>`;
+      stage.querySelector('.animlabel').innerHTML = `<span class="${anim.positive ? 'good' : 'bad'}">${anim.positive ? 'GREAT RESULT · 80% ENGAGED' : 'POOR RESULT · 40% ENGAGED'}</span>`;
     };
     let at = 0;
     swings.forEach((pos, i) => {
@@ -631,6 +615,8 @@ async function boot() {
     $('standingsBox').classList.add('hidden');
     return;
   }
+  // Pop-ups live on <body>, so they cover the whole screen and sit above the sticky standings bar.
+  for (const id of ['turnOv', 'info', 'card', 'bossOv']) { const el = $(id); if (el) document.body.appendChild(el); }
   api = key ? realApi(key) : await demoApi();
   if (api.demo) setupDemo();
   setupSound();
@@ -659,6 +645,11 @@ async function load({ autoplay = false } = {}) {
   const fresh = autoplay && latest && !watched(latest) ? latest : null;
   await narrateRecent(fresh ?? (replay.running ? liveDate : null));
   if (fresh) await watch(fresh);
+  else if (latest && !st.spectator && lastRecap?.date !== latest) {
+    const r = await api.replay(latest).catch(() => null);
+    const rc = recapFor(latest, r);
+    if (rc) { lastRecap = rc; if (!replay.running) renderMe(); }
+  }
 }
 
 // Scoped to the season, so a new season (or a new demo) never inherits old progress.
@@ -700,16 +691,22 @@ async function watch(date) {
   renderHistory();
   $('replayNote').textContent = `Replaying ${fmtDate(date)}`;
   render();
+  const rc = recapFor(date, r);
+  let done = false;
   try {
     await replay.play(r.log, st.players, r.event, st.squares);
+    done = true;
   } finally {
     markWatched(date);
     holdBack = false;
     watching = false;
     $('replayNote').textContent = '';
     liveDate = null;
+    if (rc && date === st.resolvedDates.at(-1)) lastRecap = rc;
+    if (done && rc) turnLaterFor = st.today.gameDate; // the result comes first; the turn is one tap away
     renderHistory();
     render();
+    if (done && rc) showRecap(rc);
   }
 }
 
@@ -740,7 +737,7 @@ function render() {
     $('meName').textContent = me ? me.nickname : 'HOST VIEW';
     $('meWhere').textContent = 'New results are in...';
     $('meStats').innerHTML = '';
-    $('turn').innerHTML = '<h2>Results are in</h2><p>Watch the replay, or press Skip to jump to the end.</p>';
+    $('turn').innerHTML = '<h2>Results are in</h2><p>Watch the replay, or press Skip to results to jump to the end.</p>';
     showTurnBox(false);
   } else {
     renderMe();
@@ -802,18 +799,20 @@ function renderMe() {
   $('meName').textContent = me.nickname;
   const size = st.season.boardSize;
   $('meWhere').innerHTML = me.inHell ? '<span class="warn">In Meeting Hell. Roll a 6 to escape.</span>'
-    : me.finishedOn ? 'On Long Service Leave!' : me.position === 0 ? `First day. ${size} squares to Long Service Leave.` : `Square ${me.position} of ${size}. ${size - me.position + 1} to Long Service Leave.`;
+    : me.finishedOn ? 'On Long Service Leave!' : me.position === 0 ? `First day at reception. First past square ${size} wins.` : `Square ${me.position} · ${ZONE_NAMES[board.zone(me.position).name]}. First past square ${size} wins.`;
   const m = st.me;
   const toBonus = 5 - (m.streak % 5);
   $('meStats').innerHTML = `
     <div class="stat"><span>Power-up</span><b>${m.heldPowerup ? esc(m.heldPowerup.name) : 'None'}</b></div>
-    ${m.heldPowerup ? `<p class="note">${esc(m.heldPowerup.text)}</p>` : ''}
-    <div class="stat"><span>${iconHtml('streak', 32, 'staticon')}Streak</span><b>${m.streak} (bonus in ${toBonus})</b></div>
+    ${m.heldPowerup ? `<p class="note">${esc(POWERUP_TEXT[m.heldPowerup.key] ?? m.heldPowerup.text)}</p>` : ''}
+    <div class="stat"><span>${iconHtml('streak', 32, 'staticon')}Streak</span><b>${m.streak} day${m.streak === 1 ? '' : 's'} · bonus in ${toBonus}</b></div>
+    ${lastRecap ? `<div class="lastres"><button class="btn small ghost" id="openRecap">Your result, ${esc(fmtDate(lastRecap.date))}: ${esc(lastRecap.short)}</button></div>` : ''}
     ${m.curse ? `<div class="stat"><span>Curse</span><b class="warn">Your paper is sent back for rework, ${m.curse.daysLeft} day${m.curse.daysLeft === 1 ? '' : 's'}</b></div>` : ''}
     ${m.nextRoll === 'cpi' ? '<div class="stat"><span>Next roll</span><b>Exactly 4 (agreed in principle)</b></div>' : ''}
     ${m.nextRoll === 'glass_ceiling' ? '<div class="stat"><span>Next roll</span><b class="warn">No move (consulting with industry)</b></div>' : ''}
     ${me.hellVisits ? '<div class="stat"><span>Badge</span><b>Meeting Hell Survivor</b></div>' : ''}
     ${me.devilMarked ? '<div class="stat"><span>Mark</span><b class="warn">Devil\'s Deal: 2 sixes = Meeting Hell</b></div>' : ''}`;
+  $('openRecap')?.addEventListener('click', () => showRecap(lastRecap));
 }
 
 // The day's action lives in a box over the board ("Your turn"); the sidebar keeps a short status.
@@ -821,7 +820,40 @@ function renderMe() {
 function todayEventText() {
   const on = st.players.filter((p) => !p.inHell && !p.finishedOn);
   const top = on.length ? Math.max(...on.map((p) => p.position)) : 0;
-  return eventText(st.today.event, on.filter((p) => p.position === top).map((p) => p.nickname), on.length);
+  const me = st.players.find((p) => p.isMe);
+  return eventText(st.today.event, on.filter((p) => p.position === top).map((p) => p.nickname), on.length, me?.nickname ?? null);
+}
+
+let lastRecap = null; // {date, eventName, headline, short, lines, net}
+
+/** The viewer's result for a resolved day, from its replay log. */
+function recapFor(date, r) {
+  const me = st?.players.find((p) => p.isMe);
+  if (!me || !r?.log) return null;
+  const rc = buildRecap(r.log, me.id, Object.fromEntries(st.players.map((p) => [p.id, p.nickname])), st.season.boardSize);
+  return rc && { ...rc, date, eventName: r.event?.name ?? 'Business as Usual' };
+}
+
+/** "Your result" pop-up: what happened to you on that day, then a separate way into today's turn. */
+function showRecap(rc) {
+  const me = st.players.find((p) => p.isMe);
+  if (!rc || !me) return;
+  const good = rc.end === -1 ? 'hell' : rc.start !== -1 && rc.end > rc.start ? 'celebrate' : rc.end < rc.start && rc.start !== -1 ? 'oops' : null;
+  const av = $('infoAvatar');
+  av.classList.remove('none');
+  paintAvatar(av, me.avatarKey, 0, { scale: 6, mood: good === 'hell' ? null : good, hell: good === 'hell', devil: me.devilMarked });
+  $('infoKicker').textContent = `Your result · ${fmtDate(rc.date)} · ${rc.eventName}`;
+  $('infoTitle').textContent = rc.headline;
+  const canTurn = turnActionable();
+  $('infoBody').innerHTML = `<div class="recap">
+      ${rc.lines.length ? `<ul>${rc.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p>A quiet day for you.</p>'}
+      <div class="rnext">${canTurn
+        ? `<p><b>${esc(fmtDate(st.today.gameDate))}</b> · ${esc(st.today.event.name)}. ${esc(todayEventText())}</p>
+           <div class="row"><button class="btn gold" id="recapTurn">Open my turn</button></div>`
+        : st.me?.lockIn ? `<p class="note">You're locked in for ${esc(fmtDate(st.today.gameDate))}.</p>` : ''}
+      </div></div>`;
+  $('info').classList.remove('hidden');
+  $('recapTurn')?.addEventListener('click', () => { $('info').classList.add('hidden'); turnLaterFor = null; renderTurn(); });
 }
 
 let turnView = 'main'; // 'main', or the decision option being looked at
@@ -831,6 +863,11 @@ let watching = false; // a replay is loading or playing
 function showTurnBox(show) {
   $('turnOv').classList.toggle('hidden', !show);
   $('turnFab').classList.toggle('hidden', show || !turnActionable());
+}
+
+/** Whether today's turn offers a play-or-save choice for the held power-up. */
+function canPlayNow(m, me) {
+  return !!(m.heldPowerup && m.heldPowerup.key !== 'shield' && !me.inHell);
 }
 
 function turnActionable() {
@@ -872,34 +909,35 @@ function renderTurn() {
     if (m.lockIn.playPowerup && m.heldPowerup) parts.push(`Playing ${esc(m.heldPowerup.name)}`);
     const d = m.lockIn.decision;
     if (d?.choice) parts.push(d.choice === 'pass' ? 'Passing the decision' : `Taking ${esc(m.pendingDecision?.options.find((o) => o.key === d.choice)?.name ?? d.choice)}${d.coinCall ? `, calling ${d.coinCall}` : ''}${d.wyrPick && m.pendingDecision?.wyr ? `, guessing ${esc(d.wyrPick === 'a' ? m.pendingDecision.wyr.optionA : m.pendingDecision.wyr.optionB)}` : ''}`);
-    el.innerHTML = `${head}<p class="ok">LOCKED IN</p><p>${api.demo ? 'Press Skip to 4pm to roll.' : 'The dice roll at 4pm.'}</p>
+    el.innerHTML = `${head}<p class="ok">LOCKED IN</p><p>Locked in for ${fmtDate(st.today.gameDate)}. ${api.demo ? 'Press Skip to 4pm to roll.' : 'Replay at 4pm.'}</p>
       ${parts.length ? `<p class="note">${parts.join('. ')}.</p><p class="note">It all plays out at 4pm, in that order: your choice first, then your roll.</p>` : ''}`;
     return;
   }
 
   // Sidebar: a short status that points at the box.
   const pd = m.pendingDecision;
-  el.innerHTML = `<h2>Your turn</h2><p>${fmtDate(st.today.gameDate)}: lock in before 4pm.</p>
+  el.innerHTML = `<h2>Your turn</h2><p>${fmtDate(st.today.gameDate)}: lock in before 4pm Sydney time.</p>
     ${pd ? '<p class="warn">You have a decision to make.</p>' : ''}
     ${m.heldPowerup && m.heldPowerup.key !== 'shield' && !me.inHell ? `<p class="note">You can play ${esc(m.heldPowerup.name)} today.</p>` : ''}
-    <button id="openTurn" class="btn gold">Open your turn</button>`;
+    <button id="openTurn" class="btn gold">Open my turn</button>`;
   $('openTurn').onclick = () => { turnLaterFor = null; renderTurn(); };
 
   // The box itself: a main screen, and one detail screen per decision option.
   paintAvatar($('turnAvatar'), me.avatarKey, 0, { scale: 4, devil: me.devilMarked, hell: me.inHell });
-  $('turnTitle').textContent = fmtDate(st.today.gameDate);
+  $('turnKicker').textContent = `Your turn · ${fmtDate(st.today.gameDate)}`;
+  $('turnTitle').textContent = turnView !== 'main' ? 'Choose your decision' : pd ? 'Choose your decision' : canPlayNow(m, me) ? 'Play or save?' : "Lock in today's turn";
   const options = pd ? [...pd.options.map((o) => o.key), 'pass'] : [];
   if (!options.includes(turnView)) turnView = 'main';
   const optionInfo = (key) => (key === 'pass'
-    ? { key, name: 'Pass', text: "Play it safe. Nothing happens, and your roll goes ahead as normal." }
-    : pd.options.find((o) => o.key === key));
+    ? { key, name: 'Pass', text: 'Skip the decision. Nothing happens, and your roll goes ahead as normal.' }
+    : { ...pd.options.find((o) => o.key === key), text: DECISION_TEXT[key] ?? pd.options.find((o) => o.key === key)?.text });
   const canPlay = m.heldPowerup && m.heldPowerup.key !== 'shield' && !me.inHell;
   let html = '';
 
   if (turnView === 'main') {
     html += `<p class="intro">${me.inHell
-      ? "You're in Meeting Hell. Lock in and you'll roll once at 4pm: a 6 gets you out."
-      : 'Lock in before 4pm. The dice roll for everyone at 4pm.'}</p>
+      ? "You're in Meeting Hell. One roll today at 4pm: a 6 gets you back to square 1."
+      : 'Lock in before 4pm Sydney time. Everyone rolls at 4pm.'}</p>
       <div class="evline"><span class="event">${esc(ev.name)}:</span> ${esc(todayEventText())}</div>`;
     if (st.boss?.bossReady && st.boss.myScore === null) {
       html += `<button class="btn bossbanner" data-boss="1"><b>BOSS FIGHT TODAY</b><span>Take your 30-second go. Beat the Boss on average and everyone moves forward ${st.boss.bonus}.</span></button>`;
@@ -907,19 +945,19 @@ function renderTurn() {
     if (canPlay) {
       html += powerupCard(m, { lockButtons: !pd });
     } else if (m.heldPowerup?.key === 'shield') {
-      html += '<p class="note">Your time in lieu works by itself on the next trap door.</p>';
+      html += `<div class="pucard"><div class="kicker">Your power-up</div><div class="puname2">${iconHtml('shield', 32, 'puicon')}Time in lieu<span class="puwhen auto">AUTOMATIC</span></div><p>Time in lieu is active. No action needed: it blocks the next trap door you land on.</p></div>`;
     } else if (m.heldPowerup && me.inHell) {
-      html += "<p class=\"note\">Power-ups don't work in Meeting Hell. It stays in your pocket.</p>";
+      html += "<p class=\"note\">You can't play power-ups in Meeting Hell. You keep it for when you're out.</p>";
     }
     if (pd) {
-      html += `<h3>Your decision</h3><p class="intro">Pick one to see how it works. It plays out at 4pm today, before your roll.</p>
+      html += `<h3>Your decision</h3><p class="intro">Tap an option to preview it. Nothing's final until you lock in. Decisions play out at 4pm, before your roll.</p>
         <div class="tiles">${options.map((k) => {
           const o = optionInfo(k);
-          return `<button class="btn ghost tile" data-open="${k}">${iconHtml(k, 32, 'tileicon')}<span class="tname">${esc(o.name)}</span><span class="note">${esc(DECISION_TAGLINE[k] ?? '')}</span></button>`;
+          return `<button class="btn ghost tile" data-open="${k}">${iconHtml(k, 32, 'tileicon')}<span class="tname">${esc(o.name)}</span><span class="note">${esc(decisionStakes(k, pd.triggerMove ? pd.triggerMove * 2 : null))}</span></button>`;
         }).join('')}</div>`;
     } else if (!canPlay) {
-      html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll">ROLL</button></div>
-        <p class="note" style="text-align:center">Locks in your turn.</p>`;
+      html += `<p class="lockwarn">You can't change a locked turn. Your roll happens at 4pm.</p>
+        <div style="margin-top:8px"><button class="btn roll gold" id="roll">LOCK IN MY TURN</button></div>`;
     }
   } else {
     const o = optionInfo(turnView);
@@ -927,25 +965,27 @@ function renderTurn() {
     html += `<button class="btn small ghost" id="turnBack">&lt; Back to your options</button>
       <h3 class="optname">${iconHtml(o.key ?? turnView, 32, 'puicon')}${esc(o.name)}</h3>
       <p class="intro">${esc(o.text)}</p>
-      <p class="note">When: 4pm today, before your roll.${turnView === 'devils_deal' ? ' The catch lasts for the rest of the season.' : ''}</p>`;
+      ${turnView === 'two_up' && pd.triggerMove ? `<p class="note">You rolled ${pd.triggerMove} to get here, so it's forward ${pd.triggerMove * 2} or back ${pd.triggerMove * 2}.</p>` : ''}
+      <p class="note">When: 4pm today, before your roll.${turnView === 'devils_deal' ? ' The catch lasts for the rest of the season.' : ''}</p>
+      <div class="evline"><span class="event">${esc(ev.name)}:</span> ${esc(todayEventText())}</div>`;
     if (turnView === 'two_up') {
       html += `<p class="intro">Call it:</p><div class="row">
         <button class="btn ${sel.coinCall === 'heads' ? 'gold' : 'ghost'}" data-coin="heads">Heads</button>
         <button class="btn ${sel.coinCall === 'tails' ? 'gold' : 'ghost'}" data-coin="tails">Tails</button></div>`;
     }
     if (turnView === 'wyr' && pd.wyr) {
-      html += `<p class="intro">${esc(pd.wyr.question)}</p><p class="note">Which way do you think the boss went?</p><div class="row">
+      html += `<p class="intro">${esc(pd.wyr.question)}</p><p class="note">Which did the boss pick?</p><div class="row">
         <button class="btn ${sel.wyrPick === 'a' ? 'gold' : 'ghost'}" data-wyr="a">${esc(pd.wyr.optionA)}</button>
         <button class="btn ${sel.wyrPick === 'b' ? 'gold' : 'ghost'}" data-wyr="b">${esc(pd.wyr.optionB)}</button></div>`;
     }
     if (canPlay) html += powerupCard(m, { lockButtons: false });
     const needPick = (turnView === 'wyr' && !sel.wyrPick) || (turnView === 'two_up' && !sel.coinCall);
     const needPu = canPlay && sel.play === null;
-    const why = needPick ? (turnView === 'two_up' ? 'Call heads or tails first.' : 'Pick an answer first.')
-      : needPu ? `Choose whether to play ${esc(m.heldPowerup.name)} first.`
-        : `Locks in ${esc(o.name)}${canPlay && sel.play ? ` and ${esc(m.heldPowerup.name)}` : ''} and your roll for today.`;
-    html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll" ${needPick || needPu ? 'disabled' : ''}>LOCK IN</button></div>
-      <p class="note" style="text-align:center">${why}</p>`;
+    const why = needPick ? (turnView === 'two_up' ? 'Call heads or tails to continue.' : 'Choose an answer to continue.')
+      : needPu ? `Choose whether to play ${esc(m.heldPowerup.name)} to continue.`
+        : `Locks in ${esc(o.name)}${turnView === 'wyr' && sel.wyrPick ? ` (your guess: ${esc(sel.wyrPick === 'a' ? pd.wyr.optionA : pd.wyr.optionB)})` : ''}${turnView === 'two_up' && sel.coinCall ? ` (calling ${sel.coinCall})` : ''}${canPlay && sel.play ? ` and ${esc(m.heldPowerup.name)}` : ''}, plus your roll. You can't change it afterwards.`;
+    html += `<p class="lockwarn">${why}</p>
+      <div style="margin-top:8px"><button class="btn roll gold" id="roll" ${needPick || needPu ? 'disabled' : ''}>LOCK IN MY TURN</button></div>`;
   }
 
   const body = $('turnBody');
@@ -985,7 +1025,8 @@ async function lockIn(btnIn) {
 function renderDays() {
   const sel = $('days');
   const days = [...st.resolvedDates].reverse(); // newest first, newest selected
-  sel.innerHTML = days.length ? days.map((d) => `<option value="${d}">${fmtDate(d)}</option>`).join('') : '<option value="">No days yet</option>';
+  sel.innerHTML = days.length ? days.map((d) => `<option value="${d}">${fmtDate(d)}</option>`).join('') : '<option value="">First replay at 4pm</option>';
+  $('skip').classList.toggle('hidden', !(replay.running || watching));
   $('watch').disabled = !days.length;
 }
 

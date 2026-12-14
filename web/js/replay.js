@@ -12,19 +12,31 @@ const EVENT_FOOT = {
   back_of_mob: 'Last place is judged on where everyone stood before today started.',
   audit: 'The leader is whoever was furthest along the board when today started.',
 };
+// One set of rule wording, shared by the welcome pack, info pop-ups, the turn box and the replay.
 export const POWERUP_TEXT = {
-  double_dice: "All FY KPIs Met! Play it to roll two dice and add them together. Sixes don't roll again with it, so there's no risk of Meeting Hell.",
-  shield: "Time in lieu: it works on its own. You're off when the next trap door lands, so it can't touch you. Then it's used up.",
-  lucky_roll: 'Ctrl+Z: play it and, if the roll comes up a 1 or 2, it gets undone and rolled again automatically.',
-  swap: 'Hot Desk Swap: play it and, after moving, swap desks with whoever is just ahead.',
+  double_dice: "Play it at lock-in. Roll 2 dice and add them. Sixes don't roll again, so there's no Meeting Hell risk.",
+  shield: "Automatic. Blocks the next trap door you land on, then it's used up.",
+  lucky_roll: "Play it at lock-in. If you roll a 1 or 2, it's rerolled. It's used up even if you roll 3 or more.",
+  swap: 'Play it at lock-in. After you move, you swap squares with the player just ahead of you.',
 };
 export const DECISION_TEXT = {
-  two_up: 'Call heads or tails. Right, and you move forward x2 the roll that got you here. Wrong, and you go back the same amount.',
-  wyr: 'In your 1:1, guess which way the boss answered a this-or-that question. Right, and a random player ahead of you goes back 3. Wrong, and you go back 2.',
-  book_truck: "Skip today's roll and move exactly 4 squares instead. No sixes, so no risk of Meeting Hell.",
-  consignment: "Put your project in front of the Project Review Committee. Two times in three it's approved and you get a power-up (or 3 squares if your hands are full). Otherwise it's sent back for rework, which halves your next two rolls.",
-  devils_deal: 'Jump forward 10 squares straight away. The catch: for the rest of the season, two sixes in a row sends you to Meeting Hell instead of three.',
+  two_up: 'Call heads or tails. Right: move forward twice the roll that brought you here. Wrong: go back the same amount.',
+  wyr: 'In your 1:1, guess which way the boss answered a this-or-that question. Right: a random player ahead of you goes back 3. Wrong: you go back 2.',
+  book_truck: 'Move exactly 4 instead of rolling. No sixes, so no Meeting Hell risk.',
+  consignment: "Approved 2 times in 3: you get a power-up, or move forward 3 if you already hold one. Sent back for rework: your next 2 rolls are halved, rounding up.",
+  devils_deal: 'Move forward 10 straight away. The catch: for the rest of the season, 2 sixes in a row send you to Meeting Hell instead of 3.',
 };
+/** What each offered option can win or cost, for the decision tiles. `swing` is twice the roll that landed you there, when known. */
+export function decisionStakes(key, swing) {
+  return {
+    two_up: swing ? `Right: forward ${swing}. Wrong: back ${swing}.` : 'Right: forward twice your roll here. Wrong: back the same.',
+    wyr: 'Right: a random player ahead goes back 3. Wrong: you go back 2.',
+    book_truck: 'Exactly 4 squares, no dice. No Meeting Hell risk.',
+    consignment: '2 in 3: a power-up. 1 in 3: your next 2 rolls are halved.',
+    devils_deal: 'Forward 10 now. From then on, 2 sixes in a row means Meeting Hell.',
+    pass: 'Nothing happens. Your roll goes ahead as normal.',
+  }[key] ?? '';
+}
 const REASONS = {
   trap: null, two_up: null, wyr_hit: null, wyr_wrong: null, boost: null, survey_good: null, survey_bad: null,
   consignment_bonus: "Hands are already full, so it's 3 bonus squares instead", devils_deal: null, hell_escape: null,
@@ -32,8 +44,9 @@ const REASONS = {
 };
 
 /** Event text with the leader named on Performance Review days. names: nicknames of the leader(s). */
-export function eventText(ev, names = [], total = 0) {
+export function eventText(ev, names = [], total = 0, meName = null) {
   if (ev?.key !== 'audit' || !names.length) return ev?.text ?? '';
+  if (meName && names.length === 1 && names[0] === meName) return "You haven't submitted your quarterly check-in! As the leader, your roll moves you 2 fewer squares today, with a minimum of 1.";
   if (names.length > 1 && names.length === total) return "Nobody has submitted their quarterly check-in! Everyone loses 2 squares off their roll today, but always moves at least one.";
   const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   return ev.text.replace("The leader hasn't submitted their quarterly check-in", `${who} ${names.length === 1 ? "hasn't" : "haven't"} submitted their quarterly check-in`);
@@ -256,7 +269,7 @@ export class Replay {
           await this.card({ kicker: "Today's event", icon: eventInfo.key, title: eventInfo.name, tone: 'gold', body: eventText(eventInfo, this.leadersAtStart(d.positions), this.onBoardAtStart),
             foot: EVENT_FOOT[eventInfo.key] ?? "It applies to everyone's main roll today, but not to Work From Home, Meeting Hell rolls or bonus rolls." });
         } else {
-          await this.say('Business as usual. Everyone rolls as normal.', 1400, { record: false });
+          await this.say('Business as Usual. Normal rolls today.', 1400, { record: false });
         }
         break;
       case 'turn_start':
@@ -287,13 +300,13 @@ export class Replay {
         const opt = (k) => (k === 'a' ? d.optionA : d.optionB);
         const target = d.targetId ? this.nick[d.targetId] : null;
         const outcome = d.correct
-          ? (target ? `As a reward, ${target}, who was ahead, gets sent back 3 squares.` : `That would normally knock someone ahead back 3, but nobody is ahead of ${who}.`)
+          ? (target ? `${target} was picked at random from the players ahead, and goes back 3 squares.` : `Nobody is ahead of ${who}, so nobody goes back.`)
           : `A wrong guess costs 2 squares, so ${who} goes back 2.`;
         this.note(`1:1 time: "${d.question}" Guessed ${d.pick ? opt(d.pick) : 'nothing'}, the boss picked ${opt(d.answer)}. ${outcome}`);
-        await this.card({ playerId: e.playerId, kicker: '1:1 time', title: d.correct ? 'Read the boss perfectly' : 'Misread the boss', tone: d.correct ? 'gold' : 'red',
-          titleBefore: 'What did the boss say?', anim: { kind: 'pick', question: d.question, a: d.optionA, b: d.optionB, answer: d.answer, pick: d.pick,
+        await this.card({ playerId: e.playerId, kicker: '1:1 time', title: d.correct ? `${who} guessed right` : `${who} guessed wrong`, tone: d.correct ? 'gold' : 'red',
+          titleBefore: "Revealing the boss's answer...", anim: { kind: 'pick', question: d.question, a: d.optionA, b: d.optionB, answer: d.answer, pick: d.pick,
             roulette: d.correct && d.targetId ? { target: d.targetId, people: (d.candidates?.length ? d.candidates : [d.targetId]).map((id) => ({ id, name: this.nick[id] ?? 'Someone', avatar: this.avatar[id] })) } : null },
-          body: `In their 1:1, ${who} guessed the boss would say ${d.pick ? opt(d.pick) : 'nothing at all'}. The boss actually said ${opt(d.answer)}.`,
+          body: d.pick ? `${who} guessed ${opt(d.pick)}. The boss picked ${opt(d.answer)}.` : `${who} didn't pick an answer. The boss picked ${opt(d.answer)}.`,
           foot: outcome });
         break;
       }
@@ -307,7 +320,7 @@ export class Replay {
             body: reward
               ? `The Project Review Committee approved ${who}'s project, and it comes with ${A_POWERUP[reward]}.\n\n${POWERUP_TEXT[reward]}`
               : `The Project Review Committee approved ${who}'s project. ${who}'s hands are already full, so it's 3 bonus squares instead.`,
-            foot: reward ? (reward === 'shield' ? 'Nothing to do. It works automatically.' : 'Play it by ticking it at lock-in before pressing Roll.') : '' });
+            foot: reward ? (reward === 'shield' ? 'Nothing to do. It works automatically.' : 'Play it when you lock in.') : '' });
         } else {
           this.note('Submitted project to PRC: sent back for rework. Half movement for the next 2 rolls');
           await this.card({ playerId: e.playerId, kicker: 'Submitted project to PRC', title: 'Sent back for rework', tone: 'red',
@@ -339,8 +352,8 @@ export class Replay {
           const list = d.dice.length > 1 ? `${d.dice.slice(0, -1).join(', ')} and ${d.dice.at(-1)}` : `${d.dice[0]}`;
           let msg;
           if (d.double) msg = `All FY KPIs Met! Two dice, ${d.dice.join(' + ')} = ${raw}`;
-          else if (sixes === 1) msg = `Rolled a 6, which earns another roll, then a ${d.dice.at(-1)}. That's ${raw}`;
-          else if (sixes >= 2) msg = `Rolled ${list}. Two sixes in a row, each earning another roll (a third would have meant Meeting Hell). That's ${raw}`;
+          else if (sixes === 1) msg = `Rolled 6, then ${d.dice.at(-1)}. That's ${raw}`;
+          else if (sixes >= 2) msg = `Rolled ${d.dice.join(', then ')}. Two sixes in a row: one more would have meant Meeting Hell. That's ${raw}`;
           else msg = `Rolled a ${raw}`;
           if (d.total !== raw) msg += `, and today's event makes it ${d.total}`;
           await this.say(msg, this.ui.roll ? 900 : sixes ? 2000 : 1200);
@@ -444,12 +457,12 @@ export class Replay {
         sfx(d.positive ? 'powerup' : 'trap');
         this.note(d.positive ? `Engagement survey: great results. Forward ${d.amount}` : `Engagement survey: poor results. Engagement improvement session, back ${d.amount}`);
         await this.say(`${who} fills in the engagement survey...`, 1200, { record: false });
-        await this.card({ playerId: e.playerId, kicker: 'Engagement survey', title: d.positive ? 'Results are in: great!' : 'Results are in: not great', tone: d.positive ? 'gold' : 'red',
+        await this.card({ playerId: e.playerId, kicker: 'Engagement survey', title: d.positive ? `${who} moves forward ${d.amount}` : `${who} moves back ${d.amount}`, tone: d.positive ? 'gold' : 'red',
           titleBefore: 'Counting the results...', anim: { kind: 'meter', positive: d.positive },
           body: d.positive
             ? `Engagement came back at 80%! ${who}'s team is fired up, and that's ${d.amount} squares forward.`
             : `Engagement came back at 40%. Ouch. ${who}'s team is booked into a two hour engagement improvement session. That's ${d.amount} squares back.`,
-          foot: "Survey squares are a coin toss: 50/50 between good results and bad. Either way, the move doesn't trigger the square you end up on." });
+          foot: "It's a 50/50 chance of either result. This move won't trigger another square." });
         break;
       }
       case 'glass_ceiling':
@@ -474,7 +487,7 @@ export class Replay {
         this.note(`Picked up ${name}${d.source === 'streak' ? ' (streak reward)' : d.source === 'consignment' ? ' (project approved by the PRC)' : ''}`);
         await this.card({ playerId: e.playerId, kicker: d.source === 'streak' ? 'Streak reward' : d.source === 'consignment' ? 'Project approved' : 'Power-up', title: name, tone: 'gold',
           body: `${how}\n\n${POWERUP_TEXT[d.powerup]}`,
-          foot: d.powerup === 'shield' ? 'Nothing to do. It works automatically.' : 'Players can hold one power-up at a time, and play it by ticking it at lock-in before pressing Roll.' });
+          foot: d.powerup === 'shield' ? 'Nothing to do. It works automatically.' : 'You can hold 1 power-up at a time. Play it when you lock in.' });
         break;
       }
       case 'powerup_full':

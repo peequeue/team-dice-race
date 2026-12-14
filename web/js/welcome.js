@@ -22,18 +22,18 @@ function pages(st, blurbs) {
         <p class="note">That's you on the left, ${esc(me.nickname ?? 'new starter')}. Everyone else is on the board too.</p>`,
     },
     {
-      kicker: 'Your day', title: 'One tap a day',
+      kicker: 'Your day', title: 'Your daily turn',
       body: `<div class="wsteps">
         <div class="wstep"><b>BEFORE 4PM</b><span>Open your turn and lock in. It takes ten seconds.</span></div>
         <div class="wstep"><b>4PM</b><span>Everyone's dice roll at once.</span></div>
         <div class="wstep"><b>AFTER 4PM</b><span>Come back and watch the replay to see who got lucky.</span></div>
       </div>
-      <p class="note">Forgot to lock in? Your dice still roll, but any decision is passed and power-ups stay in your pocket. Lock in 5 days in a row and you earn a free power-up.</p>`,
+      <p class="note">Missed 4pm? You still roll. Any pending decision counts as Pass, and you keep your power-up. Lock in 5 days running for a free power-up (or 3 squares if you already hold one).</p>`,
     },
     {
       kicker: 'The goal', title: 'Long Service Leave',
       body: `<img class="wart" src="img/finish.png" alt="">
-        <p>Get from your first day at reception to Long Service Leave at the beach, ${size} squares away. First one there wins.</p>
+        <p>Get from your first day at reception to Long Service Leave at the beach. First past square ${size} wins. No exact roll needed.</p>
         <p>On the way you'll work through Onboarding, Open Plan, Meeting Rooms, Dedicated Desk and the Dedicated Car Space.</p>
         <p class="note">We play weekdays until ${esc(SEASON_END)}.</p>`,
     },
@@ -41,15 +41,16 @@ function pages(st, blurbs) {
       kicker: 'Know your squares', title: "What's on the board",
       body: `<div class="wkey">
         <div class="wk k-pu">${objectHtml('powerup', 48, 'wkart')}<b>Power-up</b><span>Finish your roll here to pick one up.</span></div>
-        <div class="wk k-dec">${objectHtml('decision', 48, 'wkart')}<b>Decision</b><span>Choose a gamble at your next lock-in, or play it safe.</span></div>
+        <div class="wk k-dec">${objectHtml('decision', 48, 'wkart')}<b>Decision</b><span>Next time you lock in, choose 1 of 2 options or Pass.</span></div>
         <div class="wk k-sv">${objectHtml('survey', 48, 'wkart')}<b>Engagement survey</b><span>A coin toss: forward 5 or back 5.</span></div>
-        <div class="wk k-hid"><span class="wkpair">${objectHtml('trap', 48, 'wkart')}${objectHtml('boost', 48, 'wkart')}</span><b>Hidden squares</b><span>Trap doors send you back, good surprises push you on. Nobody knows where they are until someone lands on one.</span></div>
-      </div>`,
+        <div class="wk k-hid"><span class="wkpair">${objectHtml('trap', 48, 'wkart')}${objectHtml('boost', 48, 'wkart')}</span><b>Hidden squares</b><span>Trap doors and good surprises stay hidden until someone lands on them. Most move you back or forward. Some change your next roll.</span></div>
+      </div>
+      <p class="note">Only finishing your own roll on a square sets it off. Being moved there by a swap or another square doesn't.</p>`,
     },
     {
       kicker: 'Handle with care', title: 'Power-ups and Meeting Hell',
       body: `<div class="wkey">${pus.map((k) => `<div class="wk k-pu">${iconHtml(k, 32, 'wkicon')}<b>${esc(POWERUP_NAMES[k])}</b><span>${esc(blurbs[k])}</span></div>`).join('')}</div>
-        <p class="note">${iconHtml('hell', 32, 'puicon')}A 6 earns another roll, but three 6s in a row and you're far too keen: you get dragged into <b class="hell">Meeting Hell</b>. Only a 6 gets you out.</p>`,
+        <p class="note">${iconHtml('hell', 32, 'puicon')}A 6 earns another roll, but three 6s in a row and you're far too keen: you get dragged into <b class="hell">Meeting Hell</b>. Only a 6 gets you out, back to square 1.</p>`,
     },
     {
       kicker: 'Onboarding complete', title: "You're all set",
@@ -86,7 +87,7 @@ export function showWelcome(st, blurbs) {
         <div class="wdots">${ps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
         <div class="row wnav">
           ${i > 0 ? '<button class="btn small ghost" data-w="back">&lt; Back</button>' : '<button class="btn small ghost" data-w="skip">Skip intro</button>'}
-          <button class="btn gold" data-w="next">${p.last ? 'START MY FIRST DAY' : 'NEXT'}</button>
+          <button class="btn gold" data-w="next">${p.last ? 'OPEN MY TURN' : 'NEXT'}</button>
         </div>
       </div>`;
       if (av) { try { paintAvatar(ov.querySelector('#wAvatar'), av, 0, { scale: 6 }); } catch { /* placeholder */ } }

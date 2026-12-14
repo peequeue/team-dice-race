@@ -550,3 +550,29 @@ h1:has(.logo) { margin: 0 0 6px; }
 .bossbar i { background: url(../img/ui/bar-team.png) 0 0 / 100% 100%; image-rendering: pixelated; }
 .bossfight .hp { height: 10px; }
 .bossfight .hp i { background: url(../img/ui/bar-boss.png) 0 0 / 100% 100%; image-rendering: pixelated; }
+
+/* ---- Clarity pass (UX review, 14 Dec) ---- */
+/* Buttons: no flat colour behind the sprite's transparent corners */
+.btn:not(.green):not(.bossbanner) { background-color: transparent !important; background-image: none !important; }
+/* Overlays sit above the sticky standings bar and never run off screen */
+.cardov { position: fixed; inset: 0; z-index: 30; padding: 12px; }
+.cardov .cardbox, .turnov .cardbox { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+/* Play or save: equal, full-width choices */
+.pubtns .btn, .pubtns2 .btn { font-size: 12px; line-height: 1.5; padding: 10px 8px; width: 100%; }
+.pubtns2 { display: grid; grid-template-columns: 1fr 1fr; }
+.pucard .puslot { color: #ffffff; }
+.pucard .puwhen { display: inline-block; font: 8px 'PressStart', monospace; color: #14101f; background: #ffcc33; padding: 3px 5px; margin-left: 6px; vertical-align: middle; text-shadow: none; }
+.pucard .puwhen.auto { background: #9fd6ff; }
+.lockwarn { text-align: center; margin: 12px 0 0; color: #ffffff; }
+/* Decision tiles show the stakes */
+.btn.tile .note { font-size: 14px; line-height: 1.4; }
+/* Your result */
+.recap .rhead { font: 14px 'PressStart', monospace; color: #ffe066; margin: 4px 0 10px; line-height: 1.6; }
+.recap ul { margin: 0 0 10px; padding-left: 18px; }
+.recap li { margin: 4px 0; line-height: 1.45; }
+.recap .rnext { border-top: 2px solid rgba(255,255,255,0.25); padding-top: 10px; margin-top: 6px; }
+.recap .row { gap: 8px; flex-wrap: wrap; }
+.lastres { margin-top: 6px; }
+.lastres button { width: 100%; text-transform: none; font-family: 'BodyPixel', monospace; font-size: 14px; }
+.turnov .tiles { grid-template-columns: 1fr !important; } .turnov .btn.tile { min-height: 0; }
+@media (max-width: 560px) { .btn.roll { font-size: 14px; line-height: 1.5; } }

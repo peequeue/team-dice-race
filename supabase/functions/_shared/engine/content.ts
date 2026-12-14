@@ -10,10 +10,10 @@ export const POWERUP_NAMES: Record<PowerUp, string> = {
 };
 
 export const POWERUP_TEXT: Record<PowerUp, string> = {
-  double_dice: "Play it to roll two dice and add them together. Sixes don't roll again with it, so there's no risk of Meeting Hell.",
-  shield: "Works on its own. You're off on time in lieu when the next trap door lands, so it can't touch you. Then it's used up.",
-  lucky_roll: 'Play it and, if your roll comes up a 1 or 2, it gets undone and rolled again automatically.',
-  swap: 'Play it and, after you move, you swap desks with whoever is just ahead of you.',
+  double_dice: "Play it at lock-in. Roll 2 dice and add them. Sixes don't roll again, so there's no Meeting Hell risk.",
+  shield: "Automatic. Blocks the next trap door you land on, then it's used up.",
+  lucky_roll: "Play it at lock-in. If you roll a 1 or 2, it's rerolled. It's used up even if you roll 3 or more.",
+  swap: "Play it at lock-in. After you move, you swap squares with the player just ahead of you.",
 };
 
 export const DECISION_NAMES: Record<DecisionOption, string> = {
@@ -25,11 +25,11 @@ export const DECISION_NAMES: Record<DecisionOption, string> = {
 };
 
 export const DECISION_TEXT: Record<DecisionOption, string> = {
-  two_up: 'Call heads or tails. Get it right and you move forward x2 the roll that got you here. Get it wrong and you go back the same amount.',
-  wyr: 'In your 1:1, guess which way the boss answered a this-or-that question. Right, and a random player ahead of you goes back 3. Wrong, and you go back 2.',
-  book_truck: "Skip today's roll and move exactly 4 squares instead. No sixes, so no risk of Meeting Hell.",
-  consignment: "Put your project in front of the Project Review Committee. Two times in three it's approved and you get a power-up (or 3 squares if your hands are full). Otherwise it's sent back for rework, which halves your next two rolls.",
-  devils_deal: 'Jump forward 10 squares straight away. The catch: for the rest of the season, two sixes in a row sends you to Meeting Hell instead of three.',
+  two_up: "Call heads or tails. Right: move forward twice the roll that brought you here. Wrong: go back the same amount.",
+  wyr: "In your 1:1, guess which way the boss answered a this-or-that question. Right: a random player ahead of you goes back 3. Wrong: you go back 2.",
+  book_truck: "Move exactly 4 instead of rolling. No sixes, so no Meeting Hell risk.",
+  consignment: "Approved 2 times in 3: you get a power-up, or move forward 3 if you already hold one. Sent back for rework: your next 2 rolls are halved, rounding up.",
+  devils_deal: "Move forward 10 straight away. The catch: for the rest of the season, 2 sixes in a row send you to Meeting Hell instead of 3.",
 };
 
 export const CURSE_TEXT = {

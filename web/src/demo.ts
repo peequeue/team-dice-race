@@ -144,6 +144,7 @@ export function createDemoApi() {
           pendingDecision: m.pendingDecision && {
             options: m.pendingDecision.options.map((o) => ({ key: o, name: DECISION_NAMES[o], text: DECISION_TEXT[o] })),
             wyr: m.pendingDecision.wyr ?? null,
+            triggerMove: m.pendingDecision.triggerMove ?? null,
           },
           streak: m.streak,
           curse: m.curse,

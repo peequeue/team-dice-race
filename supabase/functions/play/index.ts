@@ -108,6 +108,7 @@ async function state(seasonIn: Season, myId: string | null) {
       pendingDecision: me.pendingDecision && {
         options: me.pendingDecision.options.map((o) => ({ key: o, name: DECISION_NAMES[o], text: DECISION_TEXT[o] })),
         wyr: me.pendingDecision.wyr ?? null, // question and options only, never the answer
+        triggerMove: me.pendingDecision.triggerMove ?? null, // their own roll onto the square, for the Two-Up stake
       },
       streak: me.streak,
       curse: me.curse,

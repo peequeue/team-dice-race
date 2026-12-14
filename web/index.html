@@ -51,15 +51,15 @@
             <div class="cardbox">
               <div class="cardhead">
                 <canvas id="turnAvatar"></canvas>
-                <div><div class="kicker">Your turn</div><h2 id="turnTitle"></h2></div>
+                <div><div id="turnKicker" class="kicker">Your turn</div><h2 id="turnTitle"></h2></div>
               </div>
               <div id="turnBody"></div>
               <div class="row" style="justify-content:center;margin-top:8px">
-                <button id="turnLater" class="btn small ghost">Look at the board first</button>
+                <button id="turnLater" class="btn small ghost">Back to board</button>
               </div>
             </div>
           </div>
-          <button id="turnFab" class="btn gold turnfab hidden">YOUR TURN</button>
+          <button id="turnFab" class="btn gold turnfab hidden">Open my turn</button>
           <div id="info" class="cardov infoov hidden">
             <div class="cardbox">
               <div class="cardhead">
@@ -83,7 +83,7 @@
               <div class="timer"><i id="cardTimer"></i></div>
               <div class="row" style="justify-content:space-between">
                 <button id="cardNext" class="btn gold">Next</button>
-                <label class="note"><input type="checkbox" id="waitForMe"> Wait for me</label>
+                <label class="note"><input type="checkbox" id="waitForMe"> Pause after each card</label>
               </div>
             </div>
           </div>
@@ -118,7 +118,7 @@
           <div class="replaybar">
             <select id="days" aria-label="Pick a day"></select>
             <button id="watch" class="btn small">Watch</button>
-            <button id="skip" class="btn small ghost">Skip</button>
+            <button id="skip" class="btn small ghost">Skip to results</button>
           </div>
           <p id="replayNote" class="note"></p>
         </section>
