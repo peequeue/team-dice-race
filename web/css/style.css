@@ -436,3 +436,4 @@ a.btn { text-decoration: none; display: inline-block; }
   .rollstage { min-width: 0; width: calc(100% - 24px); padding: 8px 10px; gap: 8px; }
   .rollstage canvas#rollAvatar { width: 44px; height: 44px; }
 }
+.notes { margin: 6px 0 10px; padding-left: 18px; line-height: 1.6; } .notes li { margin-bottom: 4px; }

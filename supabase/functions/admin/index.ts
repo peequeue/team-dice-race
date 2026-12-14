@@ -2,6 +2,7 @@
 import { serve, HttpError, clientIp } from '../_shared/http.ts';
 import { sql, hashKey, newKey, newSeed, rateLimit, safeEqual, type Sql } from '../_shared/db.ts';
 import { currentSeason, recordAwards, runResolution, type Season } from '../_shared/store.ts';
+import { insights } from '../_shared/insights.ts';
 import {
   createRng, generateBoard, generateEventSequence, lockInDate, weekdaysBetween, addDays, isWeekday, msUntilReveal,
 } from '../_shared/engine/index.ts';
@@ -176,6 +177,7 @@ async function overview(season: Season | null) {
     hall,
     days,
     bossFights,
+    insights: await insights(season),
     nextGameDate: date,
   };
 }

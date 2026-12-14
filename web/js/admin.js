@@ -56,6 +56,7 @@ function render() {
   renderWyr();
   renderDays();
   renderBoss();
+  renderInsights();
 }
 
 function renderSeason(s, live) {
@@ -159,6 +160,35 @@ function renderBoard(s) {
   if (board.size !== s.board_size) board.setSize(s.board_size);
   board.squares = data.squares;
   board.tokens = (data.players ?? []).map((p) => ({ id: p.id, avatarKey: p.avatar_key, pos: p.in_hell ? 0 : p.position, inHell: p.in_hell, devil: p.devil_marked }));
+}
+
+const PU_NAMES = { double_dice: 'All FY KPIs Met!', shield: 'Time in lieu', lucky_roll: 'Ctrl+Z', swap: 'Hot Desk Swap' };
+const DEC_NAMES = { two_up: 'Two-Up', wyr: '1:1', book_truck: 'WFH', consignment: 'PRC', devils_deal: "Devil's Deal" };
+const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : '-');
+
+function renderInsights() {
+  const rows = data.insights ?? [];
+  if (!rows.length) { $('insights').innerHTML = '<p class="note">Nothing yet. Insights appear after the first 4pm.</p>'; $('insightNotes').innerHTML = ''; return; }
+  const notes = [];
+  for (const r of rows) {
+    if (r.activeDays >= 3 && r.lockRate < 50) notes.push(`<b>${esc(r.nickname)}</b> has locked in ${r.lockIns} of ${r.activeDays} days${r.lastLockIn ? `, last on ${fmtDay(r.lastLockIn)}` : ''}. Their dice still roll, but they miss decisions and power-ups.`);
+    if (r.lockedInWithoutPlaying >= 2) notes.push(`<b>${esc(r.nickname)}</b> locked in ${r.lockedInWithoutPlaying} times holding a power-up without ticking it. They may not know the tick box is there.`);
+    else if (r.heldPlayableDays >= 3 && r.powerupsPlayed === 0) notes.push(`<b>${esc(r.nickname)}</b> has held ${PU_NAMES[r.heldNow] ?? 'a power-up'} for ${r.heldPlayableDays} days without playing it.`);
+    if (r.decisionsAutoPassed >= 2) notes.push(`<b>${esc(r.nickname)}</b> missed ${r.decisionsAutoPassed} decisions by not locking in the next day.`);
+  }
+  const allPassed = rows.reduce((s, r) => s + r.decisionsPassed, 0), allTaken = rows.reduce((s, r) => s + r.decisionsTaken, 0);
+  if (allPassed + allTaken >= 4 && allPassed > allTaken) notes.push(`The team passes more decisions (${allPassed}) than it takes (${allTaken}). The gambles may feel too risky, or unclear.`);
+  $('insightNotes').innerHTML = notes.length ? `<ul class="notes">${notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : '<p class="ok">Nothing stands out: everyone is locking in and using what they get.</p>';
+  $('insights').innerHTML = `<table><tr><th>Player</th><th>Locked in</th><th>Usual time</th><th>Streak</th><th>Power-ups (got / played)</th><th>Held, not ticked</th><th>Decisions</th><th>Boss Fight</th></tr>
+    ${rows.map((r) => `<tr>
+      <td>${esc(r.nickname)}</td>
+      <td>${r.lockIns} / ${r.activeDays} <span class="note">(${r.lockRate}%)</span></td>
+      <td>${r.typicalLockIn ?? '-'}</td>
+      <td>${r.streakNow}</td>
+      <td>${r.powerupsGained} / ${r.powerupsPlayed}${r.heldNow ? ` <span class="note">holding ${esc(PU_NAMES[r.heldNow] ?? r.heldNow)}</span>` : ''}</td>
+      <td>${r.lockedInWithoutPlaying ? `<b class="warn">${r.lockedInWithoutPlaying}</b>` : 0}</td>
+      <td>${r.decisionsOffered ? `${r.decisionsTaken} taken, ${r.decisionsPassed} passed${r.decisionsAutoPassed ? `, <span class="warn">${r.decisionsAutoPassed} missed</span>` : ''}${Object.keys(r.takenKinds).length ? ` <span class="note">(${Object.entries(r.takenKinds).map(([k, n]) => `${DEC_NAMES[k] ?? k}${n > 1 ? ` x${n}` : ''}`).join(', ')})</span>` : ''}` : '<span class="note">none offered</span>'}</td>
+      <td>${r.bossFights ? `${r.bossGoes} / ${r.bossFights}` : '-'}</td></tr>`).join('')}</table>`;
 }
 
 function renderBoss() {
