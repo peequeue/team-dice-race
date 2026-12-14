@@ -2,7 +2,7 @@
 // "skip to 4pm" button instead of a clock. Same response shapes as the `play` function.
 import {
   createRng, generateBoard, generateEventSequence, getEvent, newPlayer, nextWeekday, resolveDay,
-  lockInDate, weekdaysBetween, addDays, DEFAULT_CONFIG, DEFAULT_SPEC, DECISION_NAMES, DECISION_TEXT, POWERUP_NAMES, POWERUP_TEXT, EVENTS,
+  lockInDate, weekdaysBetween, addDays, computeAwards, DEFAULT_CONFIG, DEFAULT_SPEC, DECISION_NAMES, DECISION_TEXT, POWERUP_NAMES, POWERUP_TEXT, EVENTS,
 } from '../../supabase/functions/_shared/engine/index.ts';
 import type {
   DecisionChoice, DecisionOption, LockIn, LogEntry, PendingDecision, PlayerState, Square, WyrQuestion,
@@ -200,7 +200,14 @@ export function createDemoApi() {
       return { date, log: s.logs[date] ?? [], event: { key: ev.key, name: ev.name, text: ev.text } };
     },
 
-    async hall() { return { hall: [] }; },
+    /** Awards are worked out from the whole demo season once someone wins (the real game waits for the host to publish). */
+    async hall() {
+      if (!s.winnerId) return { hall: [] };
+      const log = Object.keys(s.logs).sort().flatMap((d) => s.logs[d].map((e) => ({ ...e, gameDate: d })));
+      const nick = new Map(s.players.map((p) => [p.id, p.nickname]));
+      const name = `Demo season ${s.seasonTag ?? ''}`.trim();
+      return { hall: computeAwards(s.players.map((p) => p.id), log, s.winnerId).map((a) => ({ season_name: name, award: a.award, player_nickname: nick.get(a.playerId), detail: a.detail })) };
+    },
 
     /** Demo only: bots lock in, then the 4pm reveal runs. */
     async advance() {

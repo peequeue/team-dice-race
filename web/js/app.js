@@ -644,8 +644,9 @@ async function load({ autoplay = false } = {}) {
   const latest = st.resolvedDates.at(-1);
   const fresh = autoplay && latest && !watched(latest) ? latest : null;
   await narrateRecent(fresh ?? (replay.running ? liveDate : null));
-  if (fresh) await watch(fresh);
-  else if (latest && !st.spectator && lastRecap?.date !== latest) {
+  if (fresh) { await watch(fresh); return; } // the result (or the finale) follows the replay
+  if (autoplay && st.season.status === 'finished' && !finaleSeen()) showFinale();
+  if (latest && !st.spectator && lastRecap?.date !== latest) {
     const r = await api.replay(latest).catch(() => null);
     const rc = recapFor(latest, r);
     if (rc) { lastRecap = rc; if (!replay.running) renderMe(); }
@@ -706,7 +707,8 @@ async function watch(date) {
     if (done && rc) turnLaterFor = st.today.gameDate; // the result comes first; the turn is one tap away
     renderHistory();
     render();
-    if (done && rc) showRecap(rc);
+    if (done && st.season.status === 'finished' && date === st.resolvedDates.at(-1)) showFinale();
+    else if (done && rc) showRecap(rc);
   }
 }
 
@@ -721,7 +723,10 @@ function render() {
   const size = st.season.boardSize;
   if (board.size !== size) board.setSize(size);
   $('season').textContent = st.season.name + (st.season.paused ? ' (PAUSED)' : '');
-  $('event').innerHTML = `${iconHtml(st.today.event.key, 32, 'pillicon')}${esc(`${fmtDate(st.today.gameDate)}: ${st.today.event.name}`)}`;
+  const champ = st.season.status === 'finished' ? st.players.find((p) => p.id === st.winnerId) : null;
+  $('event').innerHTML = st.season.status === 'finished'
+    ? `${iconHtml('trophy', 32, 'pillicon')}${esc(champ ? `Season over: ${champ.nickname} wins!` : 'Season over')}`
+    : `${iconHtml(st.today.event.key, 32, 'pillicon')}${esc(`${fmtDate(st.today.gameDate)}: ${st.today.event.name}`)}`;
   $('event').title = todayEventText();
 
   if (!replay.running) {
@@ -856,6 +861,71 @@ function showRecap(rc) {
   $('recapTurn')?.addEventListener('click', () => { $('info').classList.add('hidden'); turnLaterFor = null; renderTurn(); });
 }
 
+// ---------- season finale ----------
+
+const finaleKey = () => watchKey().replace('tdr-watched', 'tdr-finale');
+function finaleSeen() { try { return !!localStorage.getItem(finaleKey()); } catch { return true; } }
+
+/** Final order: the winner, then anyone else on Long Service Leave, then furthest along, with Meeting Hell last. */
+function finalStandings() {
+  const size = st.season.boardSize;
+  const score = (p) => (p.id === st.winnerId ? Infinity : p.finishedOn ? size + 1 : p.inHell ? -1 : p.position);
+  return [...st.players].sort((a, b) => score(b) - score(a));
+}
+
+/** The end-of-season celebration: winner, podium, your place, final standings and the season awards. */
+async function showFinale() {
+  try { localStorage.setItem(finaleKey(), '1'); } catch { /* ignore */ }
+  $('finaleOv')?.remove();
+  const size = st.season.boardSize;
+  const order = finalStandings();
+  const winner = st.players.find((p) => p.id === st.winnerId);
+  const me = st.players.find((p) => p.isMe);
+  const place = (p) => order.indexOf(p) + 1;
+  const where = (p) => (p.finishedOn ? 'Long Service Leave' : p.inHell ? 'Meeting Hell' : p.position === 0 ? 'reception' : `square ${p.position}`);
+  const mine = !me ? '' : me === winner ? "That's you! Out of office, indefinitely."
+    : `You finished ${ordinal(place(me))}, on ${where(me)}.`;
+  const podium = [order[1], order[0], order[2]].map((p, i) => p ? `<div class="pod p${[2, 1, 3][i]}${p.isMe ? ' me' : ''}">
+      <canvas data-av="${p.id}"></canvas>${iconHtml([2, 1, 3][i] === 1 ? 'trophy' : 'medal', 32)}
+      <b>${esc(p.nickname)}</b><span>${ordinal([2, 1, 3][i])}</span><div class="step"></div></div>` : '<div class="pod empty"></div>').join('');
+  const ov = document.createElement('div');
+  ov.id = 'finaleOv';
+  ov.className = 'cardov tone-gold';
+  ov.innerHTML = `<div class="cardbox finbox">
+      <div class="confetti">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.35}s;animation-duration:${2.6 + (i % 5) * 0.4}s;background:${['#ffcc33', '#e84a4a', '#4fa3ff', '#5ccf6a', '#ffffff', '#b06cf0'][i % 6]}"></i>`).join('')}</div>
+      <div class="kicker">Season over · ${esc(st.season.name)}</div>
+      <h2 class="fintitle">${winner ? `${esc(winner.nickname)} wins!` : 'Final standings'}</h2>
+      ${winner ? `<div class="finwin">${iconHtml('sparkle', 32)}<canvas id="finWinner"></canvas>${iconHtml('sparkle', 32)}</div>
+        <p class="finline">First to Long Service Leave after ${st.resolvedDates.length} day${st.resolvedDates.length === 1 ? '' : 's'}.</p>`
+        : '<p class="finline">The host has wrapped up the season.</p>'}
+      ${mine ? `<p class="finme">${esc(mine)}</p>` : ''}
+      <div class="podium">${podium}</div>
+      <h3>Final standings</h3>
+      <ol class="finlist">${order.map((p) => `<li class="${p.isMe ? 'me' : ''}"><span>${ordinal(place(p))}</span><b>${esc(p.nickname)}</b><em>${esc(where(p))}</em></li>`).join('')}</ol>
+      <div id="finAwards"></div>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn gold" id="finClose">Close</button></div>
+    </div>`;
+  document.body.appendChild(ov);
+  if (winner) paintAvatar($('finWinner'), winner.avatarKey, 0, { scale: 9, mood: 'celebrate' });
+  ov.querySelectorAll('[data-av]').forEach((cv) => {
+    const p = st.players.find((x) => x.id === cv.dataset.av);
+    paintAvatar(cv, p.avatarKey, 0, { scale: 4, mood: p.id === st.winnerId || place(p) <= 3 ? 'celebrate' : null });
+  });
+  const close = () => ov.remove();
+  $('finClose').onclick = close;
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  sfxSafe('win');
+  try {
+    const { hall } = await api.hall();
+    const mineAwards = (hall ?? []).filter((a) => a.season_name === st.season.name);
+    const box = $('finAwards');
+    if (!box) return;
+    box.innerHTML = mineAwards.length
+      ? `<h3>Season awards</h3><div class="finawards">${mineAwards.map((a) => `<div class="opt withicon">${iconHtml('medal', 32)}<div><b>${esc(a.award)}</b>: ${esc(a.player_nickname)}<br><span class="note">${esc(a.detail)}</span></div></div>`).join('')}</div>`
+      : '<p class="note" style="text-align:center">Season awards are on their way. The host will publish them soon.</p>';
+  } catch { /* awards are a bonus */ }
+}
+
 let turnView = 'main'; // 'main', or the decision option being looked at
 let turnLaterFor = null; // game date for which the player chose "Look at the board first"
 let watching = false; // a replay is loading or playing
@@ -888,7 +958,9 @@ function renderTurn() {
   if (!turnActionable()) showTurnBox(false);
   if (st.season.status === 'finished') {
     const w = st.players.find((p) => p.id === st.winnerId);
-    el.innerHTML = `<h2>${iconHtml('trophy', 32, 'puicon')}Season over</h2><p>${w ? `${esc(w.nickname)} made it to Long Service Leave first.` : 'The host has wrapped up the season.'}</p>`;
+    el.innerHTML = `<h2>${iconHtml('trophy', 32, 'puicon')}Season over</h2><p>${w ? `${esc(w.nickname)} made it to Long Service Leave first and wins the season.` : 'The host has wrapped up the season.'}</p>
+      <button class="btn gold" id="openFinale">See the finale</button>`;
+    $('openFinale').onclick = () => showFinale();
     return;
   }
   if (st.season.status === 'setup') { el.innerHTML = '<h2>Not started</h2><p>The host hasn\'t started the season yet.</p>'; return; }
