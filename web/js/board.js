@@ -4,6 +4,7 @@
 // only adds what moves (sea, flames, power-up sparkle, flashes and the players).
 import { spriteCanvas, shade } from './sprites.js';
 import { pixelText, pixelTextWidth } from './pixelfont.js';
+import { ART, onArt, FLOORS, OBJECTS } from './art.js';
 
 export const TILE = 48;
 const COLS = 10;
@@ -34,6 +35,7 @@ export class Board {
     this.layerKey = '';
     // redraw the cached layer once the pixel fonts have loaded
     document.fonts?.ready.then(() => { this.layerKey = ''; });
+    onArt(() => { this.layerKey = ''; });
     const loop = () => {
       this.tick++;
       this.draw();
@@ -50,8 +52,12 @@ export class Board {
     this.layerKey = '';
   }
 
+  zoneIndex(idx) {
+    return Math.min(ZONES.length - 1, Math.floor(((idx - 1) / this.size) * ZONES.length));
+  }
+
   zone(idx) {
-    return ZONES[Math.min(ZONES.length - 1, Math.floor(((idx - 1) / this.size) * ZONES.length))];
+    return ZONES[this.zoneIndex(idx)];
   }
 
   /** Centre point of a square. 0 = reception, > size = Long Service Leave, -1 = Meeting Hell. */
@@ -83,9 +89,9 @@ export class Board {
       this.layerKey = key;
     }
     g.drawImage(this.layer, 0, 0);
-    this.drawSea(g);
+    if (ART.finish) this.drawSeaArt(g); else this.drawSea(g);
     for (const s of this.squares) if (s.type === 'powerup') this.drawPowerup(g, s.idx);
-    this.drawFlames(g);
+    if (ART.hell) this.drawHellArt(g); else this.drawFlames(g);
     if (this.flash && performance.now() < this.flash.until && Math.floor(this.tick / 4) % 2) {
       const { x, y } = this.xy(this.flash.idx);
       g.fillStyle = this.flash.color;
@@ -102,10 +108,10 @@ export class Board {
     const bh = this.rows * TILE;
     px(g, PAD + 6, PAD + BAND + 6, bw, bh, 'rgba(0,0,0,0.35)');
     px(g, PAD - 3, PAD + BAND - 3, bw + 6, bh + 6, INK);
-    this.drawBeach(g);
-    this.drawReception(g);
-    for (let i = 1; i <= this.size; i++) this.drawTile(g, i);
-    this.drawHellRoom(g);
+    if (ART.finish) this.drawBeachArt(g); else this.drawBeach(g);
+    if (ART.start) this.drawReceptionArt(g); else this.drawReception(g);
+    for (let i = 1; i <= this.size; i++) (ART.board ? this.drawTileArt(g, i) : this.drawTile(g, i));
+    if (ART.hell) this.drawHellRoomArt(g); else this.drawHellRoom(g);
   }
 
   // ---------------- bands ----------------
@@ -347,6 +353,14 @@ export class Board {
   /** Power-up squares bob and sparkle, so they are drawn every frame. */
   drawPowerup(g, idx) {
     const { x, y: yc } = this.xy(idx);
+    if (ART.board) {
+      const bob = Math.floor(this.tick / 15) % 2;
+      const [sx, sy] = OBJECTS.powerup;
+      g.drawImage(ART.board, sx, sy, TILE, TILE, x - TILE / 2, yc - TILE / 2 + 2 - bob, TILE, TILE);
+      if (Math.floor((this.tick + idx * 7) / 20) % 3 === 0) { px(g, x + 13, yc - 16, 2, 6, '#ffffff'); px(g, x + 11, yc - 14, 6, 2, '#ffffff'); }
+      this.plate(g, x - TILE / 2, yc - TILE / 2, idx);
+      return;
+    }
     const cx = x;
     const bob = Math.floor(this.tick / 15) % 2;
     const y = yc + 5 - 12 + bob; // sits clear of the square number
@@ -357,6 +371,98 @@ export class Board {
     px(g, cx + 7, y + 1, 4, 22, '#c98a1a'); px(g, cx - 11, y + 19, 22, 4, '#b07612');
     pixelText(g, '?', cx - 1, y + 5, '#ffffff', { scale: 2, align: 'center', shadow: '#8a4b00' });
     if (Math.floor((this.tick + idx * 7) / 20) % 3 === 0) { px(g, cx + 9, y - 3, 2, 6, '#ffffff'); px(g, cx + 7, y - 1, 6, 2, '#ffffff'); }
+  }
+
+  // ---------------- designed art ----------------
+
+  /** The square number chip, top left of a tile. */
+  plate(g, x0, y0, idx) {
+    px(g, x0 + 2, y0 + 2, pixelTextWidth(idx) + 6, 13, INK);
+    px(g, x0 + 3, y0 + 3, pixelTextWidth(idx) + 4, 11, '#2a2448');
+    pixelText(g, idx, x0 + 5, y0 + 5, '#f4ecd8');
+  }
+
+  drawBeachArt(g) {
+    g.drawImage(ART.finish, PAD, PAD);
+    signPlate(g, PAD + 262, PAD + 22, 140, 16, 'LONG SERVICE LEAVE', 7);
+  }
+
+  drawSeaArt(g) {
+    const f = Math.floor(this.tick / 24) % 4; // 1, 2, 3, 2: a gentle back-and-forth swell
+    const sea = ART[`sea${[1, 2, 3, 2][f]}`];
+    if (sea) g.drawImage(sea, PAD, PAD);
+  }
+
+  drawReceptionArt(g) {
+    const y = PAD + BAND + this.rows * TILE;
+    g.drawImage(ART.start, PAD, y);
+  }
+
+  drawHellRoomArt(g) {
+    const x0 = PAD * 2 + COLS * TILE;
+    const y0 = PAD + BAND;
+    const h = this.rows * TILE;
+    px(g, x0 + 6, y0 + 6, HELL_W, h, 'rgba(0,0,0,0.35)');
+    px(g, x0, y0, HELL_W, h, INK);
+    px(g, x0 + 4, y0, HELL_W - 8, h, '#2a0a12');
+    g.save();
+    g.beginPath(); g.rect(x0 + 4, y0, HELL_W - 8, h); g.clip();
+    g.drawImage(ART.hell, x0 + 4, y0 + h - ART.hell.height); // anchored to the floor, so the flames line up
+    g.restore();
+    const top = y0 + h - ART.hell.height;
+    pixelText(g, 'ROLL A 6', x0 + HELL_W / 2, top + 98, '#ffb347', { align: 'center', shadow: INK });
+    pixelText(g, 'TO ESCAPE', x0 + HELL_W / 2, top + 108, '#ffb347', { align: 'center', shadow: INK });
+  }
+
+  /** Flickering flames and the clock that never stops, drawn every frame over the cached room. */
+  drawHellArt(g) {
+    const x0 = PAD * 2 + COLS * TILE + 4;
+    const y0 = PAD + BAND;
+    const h = this.rows * TILE;
+    const top = y0 + h - ART.hell.height;
+    const flame = ART[`flame${(Math.floor(this.tick / 7) % 4) + 1}`];
+    if (flame) g.drawImage(flame, x0, y0 + h - flame.height);
+    const ccx = x0 + 60, ccy = top + 29, t = this.tick;
+    const hand = (angle, len, col) => {
+      for (let r = 0; r <= len; r++) px(g, Math.round(ccx + Math.sin(angle) * r), Math.round(ccy - Math.cos(angle) * r), 2, 2, col);
+    };
+    hand(t * 0.012, 6, INK);
+    hand(t * 0.15, 10, '#e84a4a');
+  }
+
+  drawTileArt(g, idx) {
+    const { x, y } = this.xy(idx);
+    const x0 = x - TILE / 2;
+    const y0 = y - TILE / 2;
+    const z = this.zoneIndex(idx);
+    const [fx, fy] = FLOORS[z][(idx * 7 + Math.floor(idx / 3)) % 2];
+    g.drawImage(ART.board, fx, fy, TILE, TILE, x0, y0, TILE, TILE);
+    const obj = (key) => { const [ox, oy] = OBJECTS[key]; g.drawImage(ART.board, ox, oy, TILE, TILE, x0, y0 + 2, TILE, TILE); };
+    const chip = (label, col) => {
+      const w = pixelTextWidth(label) + 6;
+      px(g, x0 + TILE - w - 2, y0 + 2, w, 13, INK);
+      px(g, x0 + TILE - w - 1, y0 + 3, w - 2, 11, col);
+      pixelText(g, label, x0 + TILE - w + 2, y0 + 5, '#ffffff');
+    };
+    const sq = this.squares[idx - 1] ?? { type: 'normal' };
+    const hidden = sq.revealed === false;
+    if ((sq.type === 'trap' || sq.type === 'boost') && hidden) {
+      if (this.showHidden) {
+        g.strokeStyle = sq.type === 'trap' ? '#e84a4a' : '#5ccf6a';
+        g.setLineDash([3, 3]); g.lineWidth = 2; g.strokeRect(x0 + 5, y0 + 5, TILE - 10, TILE - 10); g.setLineDash([]);
+        const label = sq.type === 'trap' ? (sq.payload?.effect ? 'STOP' : `-${sq.payload?.drop ?? ''}`) : (sq.payload?.effect ? '=4' : `+${sq.payload?.gain ?? ''}`);
+        pixelText(g, label, x, y - 1, sq.type === 'trap' ? '#ffb3b3' : '#c8f5c8', { align: 'center', shadow: INK });
+      }
+    } else if (sq.type === 'trap') {
+      obj(sq.payload?.effect ? 'consult' : 'trap');
+      chip(sq.payload?.effect ? 'STOP' : `-${sq.payload?.drop ?? ''}`, '#b3262e');
+    } else if (sq.type === 'boost') {
+      obj(sq.payload?.effect === 'cpi' ? 'agreed' : 'boost');
+      chip(sq.payload?.effect === 'cpi' ? '=4' : `+${sq.payload?.gain ?? ''}`, '#23803a');
+    } else if (sq.type === 'decision') obj('decision');
+    else if (sq.type === 'survey') obj('survey');
+    else if (sq.type === 'normal' && idx % 13 === 6) obj('plant');
+    if (sq.type !== 'powerup') this.plate(g, x0, y0, idx);
   }
 
   // ---------------- clicks ----------------

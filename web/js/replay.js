@@ -74,6 +74,8 @@ export class Replay {
   /** Big explainer card. Waits for the timer or the viewer. Not shown when skipping. */
   async card(c) {
     if (this.skipping || !this.ui.card) return;
+    // Pick the avatar's mood frame: good news celebrates, bad news is an "oops". Devil and Meeting Hell cards keep theirs.
+    if (c.mood === undefined && c.playerId && !c.devil && !c.hell) c = { ...c, mood: c.tone === 'gold' ? 'celebrate' : c.tone === 'red' ? 'oops' : null };
     this.ui.caption(null);
     await new Promise((resolve) => {
       this.cardDone = resolve;
@@ -251,7 +253,7 @@ export class Replay {
     switch (e.kind) {
       case 'day_start':
         if (eventInfo?.key && eventInfo.key !== 'quiet') {
-          await this.card({ kicker: "Today's event", title: eventInfo.name, tone: 'gold', body: eventText(eventInfo, this.leadersAtStart(d.positions), this.onBoardAtStart),
+          await this.card({ kicker: "Today's event", icon: eventInfo.key, title: eventInfo.name, tone: 'gold', body: eventText(eventInfo, this.leadersAtStart(d.positions), this.onBoardAtStart),
             foot: EVENT_FOOT[eventInfo.key] ?? "It applies to everyone's main roll today, but not to Work From Home, Meeting Hell rolls or bonus rolls." });
         } else {
           await this.say('Business as usual. Everyone rolls as normal.', 1400, { record: false });
@@ -494,7 +496,7 @@ export class Replay {
         this.note(d.won ? `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. K.O.! Everyone moves forward ${d.bonus}`
           : d.forfeit ? `Boss Fight: only ${d.participants} played, so the Boss wins. Tomorrow is a Budget Freeze`
             : `Boss Fight: the team averaged ${d.teamAvg} against the Boss's ${d.bossClicks}. The Boss wins. Tomorrow is a Budget Freeze`);
-        await this.card({ avatarKey: 'boss', kicker: 'Boss Fight', tone: d.won ? 'gold' : 'red',
+        await this.card({ avatarKey: 'boss', mood: d.won ? 'oops' : 'celebrate', kicker: 'Boss Fight', tone: d.won ? 'gold' : 'red',
           titleBefore: 'Round one, fight!', title: d.won ? 'K.O.! The team wins' : d.forfeit ? 'Forfeit: the Boss wins' : 'The Boss survives',
           anim: { kind: 'boss', scores, boss: d.bossClicks, avg: d.teamAvg, won: d.won, forfeit: d.forfeit },
           body: d.won

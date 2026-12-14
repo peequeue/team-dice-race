@@ -8,6 +8,7 @@ import { pixelText } from './pixelfont.js';
 import { showWelcome } from './welcome.js';
 import { openBossFight, bossStatusHtml } from './bossfight.js';
 import { createDie } from './dice3d.js';
+import { ART, COIN_FRAMES, ICONS, drawItem, iconHtml } from './art.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +78,7 @@ function powerupCard(m, { lockButtons }) {
         <button class="btn ${sel.play === false ? 'gold' : 'ghost'}" data-pu="save">SAVE IT</button></div>`;
   return `<div class="pucard">
     <div class="kicker">Your power-up</div>
-    <div class="puname2">${esc(pu.name)}</div>
+    <div class="puname2">${iconHtml(pu.key, 32, 'puicon')}${esc(pu.name)}</div>
     <p>${esc(how.what)}</p>
     ${how.tip ? `<p class="note">${esc(how.tip)}</p>` : ''}
     <p class="puwarn">While you hold it, landing on a power-up square gives you nothing.</p>
@@ -230,9 +231,15 @@ function showCard(c, done) {
   ov.className = `cardov tone-${c.tone ?? 'gold'}`;
   const p = c.playerId ? st.players.find((x) => x.id === c.playerId) : null;
   const av = $('cardAvatar');
-  av.classList.toggle('none', !p && !c.avatarKey);
-  if (p) paintAvatar(av, p.avatarKey, 0, { scale: 6, devil: c.devil || p.devilMarked, hell: c.hell });
-  else if (c.avatarKey) paintAvatar(av, c.avatarKey, 0, { scale: 6 });
+  av.classList.toggle('none', !p && !c.avatarKey && !(c.icon && ART.items));
+  if (!p && !c.avatarKey && c.icon && ART.items) {
+    av.width = 96; av.height = 96;
+    const g = av.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 96, 96);
+    drawItem(g, ICONS[c.icon], 0, 0, 96);
+  } else if (p) paintAvatar(av, p.avatarKey, 0, { scale: 6, devil: c.devil || p.devilMarked, hell: c.hell, mood: c.mood });
+  else if (c.avatarKey) paintAvatar(av, c.avatarKey, 0, { scale: 6, mood: c.mood });
   $('cardKicker').textContent = c.kicker ?? '';
   $('cardBody').textContent = c.body ?? '';
   $('cardFoot').textContent = c.foot ?? '';
@@ -480,6 +487,15 @@ function runAnim(stage, anim, onDone) {
 /** A pixel coin seen edge-on as it spins: width follows the cosine of the angle. */
 function coinFrame(g, angle, hop) {
   g.clearRect(0, 0, 32, 40);
+  if (ART.items) {
+    // designed coin: 8 frames per turn, 0 heads and 4 tails
+    const turn = ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const f = Math.round((turn / (2 * Math.PI)) * 8) % 8;
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(9, 37, 14, 2);
+    drawItem(g, COIN_FRAMES[f], 0, 5 - Math.round(hop));
+    return;
+  }
   const c = Math.cos(angle);
   const w = Math.max(2, Math.round(Math.abs(c) * 13));
   const cy = 22 - Math.round(hop);
@@ -703,7 +719,7 @@ function render() {
   const size = st.season.boardSize;
   if (board.size !== size) board.setSize(size);
   $('season').textContent = st.season.name + (st.season.paused ? ' (PAUSED)' : '');
-  $('event').textContent = `${fmtDate(st.today.gameDate)}: ${st.today.event.name}`;
+  $('event').innerHTML = `${iconHtml(st.today.event.key, 32, 'pillicon')}${esc(`${fmtDate(st.today.gameDate)}: ${st.today.event.name}`)}`;
   $('event').title = todayEventText();
 
   if (!replay.running) {
@@ -894,7 +910,7 @@ function renderTurn() {
       html += `<h3>Your decision</h3><p class="intro">Pick one to see how it works. It plays out at 4pm today, before your roll.</p>
         <div class="tiles">${options.map((k) => {
           const o = optionInfo(k);
-          return `<button class="btn ghost tile" data-open="${k}"><span class="tname">${esc(o.name)}</span><span class="note">${esc(DECISION_TAGLINE[k] ?? '')}</span></button>`;
+          return `<button class="btn ghost tile" data-open="${k}">${iconHtml(k, 32, 'tileicon')}<span class="tname">${esc(o.name)}</span><span class="note">${esc(DECISION_TAGLINE[k] ?? '')}</span></button>`;
         }).join('')}</div>`;
     } else if (!canPlay) {
       html += `<div style="margin-top:12px"><button class="btn roll gold" id="roll">ROLL</button></div>
@@ -904,7 +920,7 @@ function renderTurn() {
     const o = optionInfo(turnView);
     sel.decision = turnView;
     html += `<button class="btn small ghost" id="turnBack">&lt; Back to your options</button>
-      <h3 class="optname">${esc(o.name)}</h3>
+      <h3 class="optname">${iconHtml(o.key ?? turnView, 32, 'puicon')}${esc(o.name)}</h3>
       <p class="intro">${esc(o.text)}</p>
       <p class="note">When: 4pm today, before your roll.${turnView === 'devils_deal' ? ' The catch lasts for the rest of the season.' : ''}</p>`;
     if (turnView === 'two_up') {

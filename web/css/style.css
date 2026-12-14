@@ -449,3 +449,10 @@ a.btn { text-decoration: none; display: inline-block; }
 .pubtns2 { gap: 8px; margin-top: 6px; }
 .pubtns2 .btn { flex: 1; }
 .pucard p.note { font-size: 13px; line-height: 1.5; color: #c8d4ff; }
+
+/* Designed icons from img/items-32.png */
+.pxicon { display: inline-block; flex: none; background-image: url(../img/items-32.png); background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.btn.tile { position: relative; padding-left: 52px; }
+.btn.tile .tileicon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
+.puicon { margin-right: 8px; position: relative; top: -2px; }
+.pill .pillicon { margin: -8px 6px -8px -4px; }

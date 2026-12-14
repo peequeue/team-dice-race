@@ -14,6 +14,7 @@ export const PLACEHOLDERS = {
 
 import { CUSTOM_AVATARS } from './avatars.js';
 import { HD, PALETTE, ALPHABET } from './avatars-hd.js';
+import { MOODS, MOOD_NAMES } from './avatars-moods.js';
 
 /** Every avatar the host can pick: the custom ones first, then the placeholder office workers. */
 export const AVATAR_KEYS = [...Object.keys(CUSTOM_AVATARS).filter((k) => !CUSTOM_AVATARS[k].hidden), ...Object.keys(PLACEHOLDERS)];
@@ -23,6 +24,7 @@ export const avatarLabel = (k) => CUSTOM_AVATARS[k]?.label ?? k.replace('placeho
 export const SPRITE_SIZE = 32;
 export const HD_SIZE = 48;
 export const hasHd = (k) => !!HD[k];
+export const hasMoods = (k) => !!MOODS[k];
 
 // ---------- 48x48 designed avatars ----------
 
@@ -30,15 +32,28 @@ const hdCache = new Map();
 let palCache = null;
 const palRgb = () => (palCache ??= PALETTE.map(hex));
 
-/** The 48x48 art for one frame, with horns and the Meeting Hell glow when asked. */
+/**
+ * Which designed mood frame to use, if any: a named mood (celebrate, oops) wins, then Meeting Hell,
+ * then Devil's Deal. Returns null for the normal idle frames.
+ */
+function moodFor(key, opts) {
+  if (!MOODS[key]) return null;
+  if (opts.mood && MOOD_NAMES.includes(opts.mood)) return opts.mood;
+  if (opts.hell) return 'hell';
+  if (opts.devil) return 'devil';
+  return null;
+}
+
+/** The 48x48 art for one frame: a designed mood frame when there is one, else the idle frame with code horns and glow. */
 function hdFull(key, frame, opts) {
-  const id = `hd48:${key}:${frame}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
+  const mood = moodFor(key, opts);
+  const id = `hd48:${key}:${frame}:${mood ?? ''}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
   if (hdCache.has(id)) return hdCache.get(id);
   const cv = document.createElement('canvas');
   cv.width = HD_SIZE; cv.height = HD_SIZE;
   const g = cv.getContext('2d');
   const img = g.createImageData(HD_SIZE, HD_SIZE);
-  const src = HD[key][frame % 2];
+  const src = mood ? MOODS[key][MOOD_NAMES.indexOf(mood)] : HD[key][frame % 2];
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (ch === '.') continue;
@@ -46,17 +61,20 @@ function hdFull(key, frame, opts) {
     img.data.set([c[0], c[1], c[2], 255], i * 4);
   }
   g.putImageData(img, 0, 0);
-  if (opts.devil) devilHorns(g, key, HD_SIZE);
-  if (opts.hell) hellGlow(g, HD_SIZE);
+  if (!mood) {
+    if (opts.devil) devilHorns(g, key, HD_SIZE);
+    if (opts.hell) hellGlow(g, HD_SIZE);
+  }
   hdCache.set(id, cv);
   return cv;
 }
 
 /** A 32x32 board token made from the 48x48 art: shrunk smoothly, then snapped back to the art's own colours. */
 function hdToken(key, frame, opts) {
-  const id = `hd32:${key}:${frame}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
+  const mood = moodFor(key, opts);
+  const id = `hd32:${key}:${frame}:${mood ?? ''}:${opts.devil ? 1 : 0}:${opts.hell ? 1 : 0}`;
   if (hdCache.has(id)) return hdCache.get(id);
-  const full = hdFull(key, frame, {});
+  const full = hdFull(key, frame, mood ? { mood } : {});
   const cv = document.createElement('canvas');
   cv.width = SPRITE_SIZE; cv.height = SPRITE_SIZE;
   const g = cv.getContext('2d');
@@ -78,8 +96,10 @@ function hdToken(key, frame, opts) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (!solid(x, y) && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) edge.push((y * S + x) * 4);
   for (const i of edge) d.set([20, 16, 31, 255], i);
   g.putImageData(img, 0, 0);
-  if (opts.devil) devilHorns(g, key, S);
-  if (opts.hell) hellGlow(g, S);
+  if (!mood) {
+    if (opts.devil) devilHorns(g, key, S);
+    if (opts.hell) hellGlow(g, S);
+  }
   hdCache.set(id, cv);
   return cv;
 }
